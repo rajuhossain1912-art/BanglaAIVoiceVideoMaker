@@ -4058,6 +4058,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-11-29T16:37:51.483Z
+- Branch: `main`
+- Push range: `3dc315e69794a0aa40bcdcb9f6dec86dd8490da6` → `94f30c68c30c986698af3930a3e03ece542e2e3f`
+- Pushed by: rajuhossain1912-art
+- Commit: [94f30c68c30c](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/94f30c68c30c986698af3930a3e03ece542e2e3f) — fix: validate Maya reference audio duration (#95)
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_maya_voice_clone.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
