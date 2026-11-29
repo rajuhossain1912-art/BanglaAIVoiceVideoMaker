@@ -26,6 +26,7 @@ class MayaVoiceCloneAdapterTests(unittest.TestCase):
             with (
                 patch.dict("sys.modules", {"gradio_client": fake_gradio}),
                 patch.object(video_app, "run") as run_command,
+                patch.object(video_app, "duration_of", return_value=5.0),
                 patch.object(video_app, "transcribe_uploaded_audio", return_value="এটি আমার নমুনা কণ্ঠের লেখা।") as transcribe,
                 patch.object(video_app, "_make_voice_gradio_client", return_value=fake_client) as make_client,
                 patch.object(video_app, "_gradio_predict_with_timeout", return_value=generated) as predict,
@@ -58,6 +59,27 @@ class MayaVoiceCloneAdapterTests(unittest.TestCase):
             self.assertEqual(args[4:6], ("bn", "bn"))
             self.assertEqual(kwargs["api_name"], "/clone_speak")
             self.assertEqual(kwargs["timeout_seconds"], 75.0)
+
+    def test_maya_adapter_skips_gpu_when_reference_is_shorter_than_three_seconds(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            folder = Path(temp_dir)
+            normalized = folder / "normalized.wav"
+            normalized.write_bytes(b"normalized reference audio" * 10)
+
+            with (
+                patch.dict("sys.modules", {"gradio_client": SimpleNamespace(handle_file=Mock())}),
+                patch.object(video_app, "run", side_effect=lambda command, timeout=240: Path(command[-1]).write_bytes(b"wav" * 50)),
+                patch.object(video_app, "duration_of", return_value=2.5),
+                patch.object(video_app, "transcribe_uploaded_audio") as transcribe,
+                patch.object(video_app, "_make_voice_gradio_client") as make_client,
+            ):
+                with self.assertRaisesRegex(RuntimeError, "requires at least 3 seconds"):
+                    video_app._clone_with_maya_bengali(
+                        "পরীক্ষা", normalized, "maya-research/maya2-native-studio"
+                    )
+
+            transcribe.assert_not_called()
+            make_client.assert_not_called()
 
     def test_maya_adapter_stops_when_reference_transcript_is_empty(self):
         with tempfile.TemporaryDirectory() as temp_dir:
