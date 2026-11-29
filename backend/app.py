@@ -39,6 +39,13 @@ VOICE_CLONE_BN_SPACES = [x.strip() for x in os.getenv("VOICE_CLONE_BN_SPACES", V
 VOICE_CLONE_BN_VAKYA_SPACES = [
     x.strip() for x in os.getenv("VOICE_CLONE_BN_VAKYA_SPACES", "").split(",") if x.strip()
 ]
+# Maya 2 Native is a separate multilingual Bengali/English cloning engine.
+# Its public Studio Space exposes a documented /clone_speak Gradio API.
+VOICE_CLONE_BN_MAYA_SPACES = [
+    x.strip() for x in os.getenv(
+        "VOICE_CLONE_BN_MAYA_SPACES", "maya-research/maya2-native-studio"
+    ).split(",") if x.strip()
+]
 # Independent Bengali voice-cloning fallback hosted as a public Gradio Space.
 # Its upstream XTTS checkpoint has separate model-license restrictions; keep
 # this adapter configurable so operators can disable it with an empty value.
@@ -397,8 +404,7 @@ def _write_gradio_audio_result(audio_result, folder: Path, stem: str, base_url: 
                     remote_url,
                     headers={"User-Agent": "BanglaAIVoiceVideoMaker/0.4"},
                 )
-                with urllib.request.urlopen(request, timeout=min(45.0, max(1.0, timeout_seconds))) as response:
-                    data = response.read(50 * 1024 * 1024 + 1)
+                with urllib.request.urlopen(request, timeout=min(45.0, max(1.0, timeout_seconds))) as response:                    data = response.read(50 * 1024 * 1024 + 1)
                     response_headers = getattr(response, "headers", None)
                     content_type = response_headers.get("Content-Type", "") if hasattr(response_headers, "get") else ""
                 if 100 < len(data) <= 50 * 1024 * 1024 and "text/html" not in content_type.lower():
@@ -537,6 +543,43 @@ def _clone_with_xtts_bengali(script: str, normalized: Path, space: str, timeout_
         timeout_seconds=timeout_seconds,
         api_name="/generate_speech",
     )
+    return result, getattr(client, "src", "") or ""
+
+
+def _clone_with_maya_bengali(script: str, normalized: Path, space: str, timeout_seconds: float = 150.0):
+    """Use Maya 2 Native's multilingual zero-shot cloning API for Bengali."""
+    from gradio_client import handle_file
+    # Maya recommends a clean 3–10 second reference clip plus its exact transcript.
+    # The shared reference is capped at 12 seconds, so make a private 10-second
+    # temporary copy and transcribe that exact copy before uploading it.
+    reference = normalized.parent / f"maya-reference-{uuid.uuid4().hex}.wav"
+    run([
+        "ffmpeg", "-y", "-i", str(normalized), "-t", "10",
+        "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", str(reference),
+    ], 45)
+    if not reference.exists() or reference.stat().st_size < 100:
+        raise RuntimeError("Maya reference audio could not be prepared")
+    reference_text = transcribe_uploaded_audio(reference, normalized.parent)
+    if not reference_text.strip():
+        raise RuntimeError("Maya voice-clone reference transcript is empty")
+    client = _make_voice_gradio_client(space, min(180.0, max(1.0, timeout_seconds)))
+    result = _gradio_predict_with_timeout(
+        client,
+        script,
+        handle_file(str(reference)),
+        reference_text.strip(),
+        "bn",
+        "bn",
+        True,
+        0,
+        True,
+        timeout_seconds=timeout_seconds,
+        api_name="/clone_speak",
+    )
+    # Maya returns a metadata object containing audio_url rather than Gradio's
+    # usual FileData {path,url} shape. Normalize it for the common downloader.
+    if isinstance(result, dict) and result.get("audio_url"):
+        result = {"url": result["audio_url"]}
     return result, getattr(client, "src", "") or ""
 
 
@@ -797,8 +840,7 @@ def synthesize_cloned_voice(script: str, reference_audio: Path, folder: Path, pr
                         provider_timeout_seconds=55.0,
                     )
             else:
-                try:
-                    candidate, provider = _clone_with_provider_fallback(
+                try:                    candidate, provider = _clone_with_provider_fallback(
                         text_chunk, normalized, VOICE_CLONE_BN_SPACES, _clone_with_cosyvoice,
                         "bn", folder, f"clone-part-{index:03d}",
                         progress_callback=progress_callback,
@@ -833,6 +875,21 @@ def synthesize_cloned_voice(script: str, reference_audio: Path, folder: Path, pr
                             if "zerogpu quota exhausted" in str(fallback_error).lower():
                                 raise
                             fallback_errors.append(f"Vakya: {type(fallback_error).__name__}")
+                    if candidate is None and VOICE_CLONE_BN_MAYA_SPACES:
+                        try:
+                            candidate, provider = _clone_with_provider_fallback(
+                                text_chunk, normalized, VOICE_CLONE_BN_MAYA_SPACES, _clone_with_maya_bengali,
+                                "bn_maya_fallback", folder, f"clone-part-{index:03d}",
+                                progress_callback=progress_callback,
+                                progress_base=min(chunk_end_progress - 1, provider_progress_base + max(1, (provider_progress_span * 2) // 3)),
+                                progress_span=max(1, provider_progress_span // 3),
+                                deadline=voice_deadline,
+                                provider_timeout_seconds=150.0,
+                            )
+                        except Exception as fallback_error:
+                            if "zerogpu quota exhausted" in str(fallback_error).lower():
+                                raise
+                            fallback_errors.append(f"Maya 2 Native: {type(fallback_error).__name__}")
                     if candidate is None and VOICE_CLONE_BN_XTTS_SPACES:
                         try:
                             candidate, provider = _clone_with_provider_fallback(
@@ -1198,7 +1255,6 @@ def _download_checked_image(image_url: str, folder: Path, filename: str, credit:
         except Exception:
             pass
         return None, ""
-
 
 def _image_search_cache_get(source: str, query: str):
     """Return a fresh cached provider response, including a successful empty result."""
@@ -1597,8 +1653,7 @@ def _review_scene_visual_prompts(scenes, prompts, model_names, planner_model, co
             if reviewed:
                 print(
                     "LANGUAGE_MODEL review=passed planner=" + planner_model
-                    + " reviewer=" + reviewer_model,
-                    flush=True,
+                    + " reviewer=" + reviewer_model,                    flush=True,
                 )
                 return reviewed
             print(
@@ -1997,8 +2052,7 @@ def _analyze_video_brief(script):
     else:
         plan["research_status"] = "not_required"
     print(
-        "AI_BRAIN status=" + plan["planning_status"] + " language=" + plan["language"]
-        + " type=" + plan["content_type"] + " research=" + plan["research_status"]
+        "AI_BRAIN status=" + plan["planning_status"] + " language=" + plan["language"]        + " type=" + plan["content_type"] + " research=" + plan["research_status"]
         + " sources=" + str(len(plan["research_sources"])), flush=True,
     )
     return plan
@@ -2397,8 +2451,7 @@ def find_generated_image(script: str, folder: Path, model_visual_prompt: Optiona
     )
     # Prefer the configured Cloudflare image models first: recent production logs
     # showed Pollinations frequently returning HTTP 400/402 or timing out. This avoids
-    # wasting the job's visual-generation time on a provider that is already unreliable.
-    cloudflare_image, cloudflare_credit = find_cloudflare_generated_image(script, folder, model_visual_prompt)
+    # wasting the job's visual-generation time on a provider that is already unreliable.    cloudflare_image, cloudflare_credit = find_cloudflare_generated_image(script, folder, model_visual_prompt)
     if cloudflare_image:
         return cloudflare_image, cloudflare_credit
     with IMAGE_PROVIDER_COOLDOWN_LOCK:
@@ -2797,8 +2850,7 @@ def make_background(script: str, folder: Path, model_visual_prompt: Optional[str
             draw.line((180, 190, 180, 225), fill=(255, 225, 145), width=7)
         elif theme_name == "technology":
             draw.rounded_rectangle((105, 190, 255, 475), radius=24, fill=(20, 25, 38), outline=(231, 240, 255), width=7)
-            draw.rounded_rectangle((120, 220, 240, 430), radius=10, fill=(97, 190, 220))
-            draw.ellipse((166, 445, 194, 465), fill=(231, 240, 255))
+            draw.rounded_rectangle((120, 220, 240, 430), radius=10, fill=(97, 190, 220))            draw.ellipse((166, 445, 194, 465), fill=(231, 240, 255))
         elif theme_name == "farm":
             draw.ellipse((245, 95, 310, 160), fill=(255, 217, 114))
             for y in (380, 425, 470, 515):
@@ -3197,8 +3249,7 @@ def _review_generated_image_against_scene(image_path: Path, narration: str, visu
             else:
                 reason = "empty_or_unparseable"
             if review:
-                if attempt > 1:
-                    print(f"IMAGE_REVIEW retry=short_question attempt={attempt} response_received=true", flush=True)
+                if attempt > 1:                    print(f"IMAGE_REVIEW retry=short_question attempt={attempt} response_received=true", flush=True)
                 break
             print(
                 f"IMAGE_REVIEW retry=short_question attempt={attempt} "
@@ -3597,8 +3648,7 @@ def make_scene_backgrounds(script: str, folder: Path, progress_callback=None, du
 
 def make_srt(script: str, duration: float, path: Path):
     # Estimated sentence timing is a fallback, not forced alignment.
-    sentences = [x.strip() for x in re.split(r"(?<=[.!?।])\s+|\n+", script) if x.strip()]
-    if not sentences:
+    sentences = [x.strip() for x in re.split(r"(?<=[.!?।])\s+|\n+", script) if x.strip()]    if not sentences:
         sentences = [script.strip()]
     weights = [max(1, len(re.findall(r"\S+", s))) for s in sentences]
     total = sum(weights)
@@ -3997,8 +4047,7 @@ def make_caption_frames(script: str, duration: float, background: Path, folder: 
                         draw.text((x, y), token, font=token_font, fill=color, stroke_width=1, stroke_fill=(0, 0, 0))
                     x += draw.textbbox((0, 0), token, font=token_font)[2] + draw.textbbox((0, 0), " ", font=token_font)[2]
                 y += 34
-            path = frame_dir / f"frame-{image_index:06d}.png"
-            frame.convert("RGB").save(path, compress_level=1)
+            path = frame_dir / f"frame-{image_index:06d}.png"            frame.convert("RGB").save(path, compress_level=1)
             entries.append((path, max(0.05, end - start)))
             image_index += 1
             cursor = end
@@ -4397,8 +4446,7 @@ def _audio_preflight_failure_reason(audio_verification):
     status = audio_verification.get("status")
     missing = audio_verification.get("missing_tokens")
     extra = audio_verification.get("extra_tokens")
-    # A provider outage is not evidence that narration is wrong. Continue
-    # rendering so the user can receive a diagnostic MP4, while the separate
+    # A provider outage is not evidence that narration is wrong. Continue    # rendering so the user can receive a diagnostic MP4, while the separate
     # publication gate remains fail-closed because audio verification is absent.
     if status == "unavailable":
         return None
@@ -4797,8 +4845,7 @@ def render(job_id: str, script: str, mode: str, audio_path: Optional[Path], capt
             technical_ok=True,
         )
         can_offer_download = preliminary_gate["share_allowed"]
-        completion_message = (
-            "ভিডিও তৈরি হয়েছে; সব স্বয়ংক্রিয় যাচাই পাস হয়েছে।"
+        completion_message = (            "ভিডিও তৈরি হয়েছে; সব স্বয়ংক্রিয় যাচাই পাস হয়েছে।"
             if can_offer_download
             else "ভিডিও তৈরি হয়েছে, কিন্তু নিরাপত্তা যাচাই অসম্পূর্ণ বা ব্যর্থ। শেয়ার ও ডাউনলোড বন্ধ রাখা হয়েছে।"
         )
@@ -5197,8 +5244,7 @@ def video_quality_report(job_id: str):
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60, check=False
             )
             if frame_result.returncode == 0:
-                sampled_frames = []
-                for line in frame_result.stdout.decode("utf-8", "replace").splitlines():
+                sampled_frames = []                for line in frame_result.stdout.decode("utf-8", "replace").splitlines():
                     if line and not line.startswith("#") and "," in line:
                         sampled_frames.append(line.rsplit(",", 1)[-1].strip())
                 # Hashes change with subtitles and motion; they are not a scene count.
