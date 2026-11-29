@@ -90,6 +90,7 @@ class MayaVoiceCloneAdapterTests(unittest.TestCase):
             with (
                 patch.dict("sys.modules", {"gradio_client": SimpleNamespace(handle_file=Mock())}),
                 patch.object(video_app, "run", side_effect=lambda command, timeout=240: Path(command[-1]).write_bytes(b"wav" * 50)),
+                patch.object(video_app, "duration_of", return_value=5.0),
                 patch.object(video_app, "transcribe_uploaded_audio", return_value="  "),
                 patch.object(video_app, "_make_voice_gradio_client") as make_client,
             ):
