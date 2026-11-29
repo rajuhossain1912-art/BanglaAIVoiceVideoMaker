@@ -624,11 +624,20 @@ def _clone_with_provider_fallback(
     progress_span: int = 14,
     deadline: Optional[float] = None,
     provider_timeout_seconds: Optional[float] = None,
+    failed_spaces=None,
 ):
-    """Try free Spaces in order, retrying transient failures within a shared deadline."""
+    """Try free Spaces in order, retrying transient failures within a shared deadline.
+
+    Remember failed Spaces for the rest of one voice-generation job so a busy or
+    broken endpoint is not called again for every text chunk.
+    """
     failures = []
+    failed_spaces = failed_spaces if failed_spaces is not None else set()
     available_spaces = list(spaces)
     for index, space in enumerate(available_spaces):
+        if space in failed_spaces:
+            failures.append(f"{space}: skipped after an earlier failure in this job")
+            continue
         if progress_callback:
             percent = min(29, progress_base + int(progress_span * index / max(1, len(available_spaces))))
             progress_callback(
@@ -713,6 +722,7 @@ def _clone_with_provider_fallback(
                 )
                 if attempt == 0 and transient:
                     continue
+                failed_spaces.add(space)
                 break
     raise RuntimeError("All configured free voice-clone Spaces failed. " + " | ".join(failures))
 def _split_voice_clone_text(script: str, max_chars: int = 450):
@@ -797,6 +807,10 @@ def synthesize_cloned_voice(script: str, reference_audio: Path, folder: Path, pr
         output = folder / "cloned_voice.wav"
         # The deadline covers all remote clone requests and chunk retries together.
         voice_deadline = time.monotonic() + VOICE_CLONE_TOTAL_TIMEOUT_SECONDS
+        # Provider failures are remembered across chunks in this one job. A
+        # Space that is already busy/down must not consume another 45–90s for
+        # every subsequent sentence chunk.
+        failed_provider_spaces = set()
         # Keep chunks below the multilingual fallback Space 300-character hard limit.
         chunks = _split_voice_clone_text_by_language(script, max_chars=250)
         print(f"VOICE_CLONE_PLAN chunks={len(chunks)} languages={','.join(language for language, _ in chunks)} characters={len(script)}", flush=True)
@@ -822,6 +836,7 @@ def synthesize_cloned_voice(script: str, reference_audio: Path, folder: Path, pr
                         progress_base=provider_progress_base,
                         progress_span=max(1, provider_progress_span // 2),
                         deadline=voice_deadline,
+                        failed_spaces=failed_provider_spaces,
                     )
                 except Exception as primary_error:
                     if "zerogpu quota exhausted" in str(primary_error).lower():
@@ -838,6 +853,7 @@ def synthesize_cloned_voice(script: str, reference_audio: Path, folder: Path, pr
                         progress_base=min(chunk_end_progress - 1, provider_progress_base + max(1, provider_progress_span // 2)),
                         progress_span=max(1, provider_progress_span // 2),
                         deadline=voice_deadline,
+                        failed_spaces=failed_provider_spaces,
                         provider_timeout_seconds=55.0,
                     )
             else:
@@ -849,6 +865,7 @@ def synthesize_cloned_voice(script: str, reference_audio: Path, folder: Path, pr
                         progress_base=provider_progress_base,
                         progress_span=max(1, provider_progress_span // 2),
                         deadline=voice_deadline,
+                        failed_spaces=failed_provider_spaces,
                     )
                 except Exception as primary_error:
                     print(
@@ -872,6 +889,7 @@ def synthesize_cloned_voice(script: str, reference_audio: Path, folder: Path, pr
                                 progress_base=min(chunk_end_progress - 1, provider_progress_base + max(1, provider_progress_span // 3)),
                                 progress_span=max(1, provider_progress_span // 3),
                                 deadline=voice_deadline,
+                        failed_spaces=failed_provider_spaces,
                             )
                         except Exception as fallback_error:
                             if "zerogpu quota exhausted" in str(fallback_error).lower():
@@ -886,6 +904,7 @@ def synthesize_cloned_voice(script: str, reference_audio: Path, folder: Path, pr
                                 progress_base=min(chunk_end_progress - 1, provider_progress_base + max(1, (provider_progress_span * 2) // 3)),
                                 progress_span=max(1, provider_progress_span // 3),
                                 deadline=voice_deadline,
+                        failed_spaces=failed_provider_spaces,
                                 provider_timeout_seconds=150.0,
                             )
                         except Exception as fallback_error:
@@ -901,6 +920,7 @@ def synthesize_cloned_voice(script: str, reference_audio: Path, folder: Path, pr
                                 progress_base=min(chunk_end_progress - 1, provider_progress_base + max(1, (provider_progress_span * 2) // 3)),
                                 progress_span=max(1, provider_progress_span // 3),
                                 deadline=voice_deadline,
+                        failed_spaces=failed_provider_spaces,
                                 provider_timeout_seconds=120.0,
                             )
                         except Exception as fallback_error:
