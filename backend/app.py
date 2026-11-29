@@ -889,7 +889,7 @@ def synthesize_cloned_voice(script: str, reference_audio: Path, folder: Path, pr
                                 progress_base=min(chunk_end_progress - 1, provider_progress_base + max(1, provider_progress_span // 3)),
                                 progress_span=max(1, provider_progress_span // 3),
                                 deadline=voice_deadline,
-                        failed_spaces=failed_provider_spaces,
+                                failed_spaces=failed_provider_spaces,
                             )
                         except Exception as fallback_error:
                             if "zerogpu quota exhausted" in str(fallback_error).lower():
@@ -904,7 +904,7 @@ def synthesize_cloned_voice(script: str, reference_audio: Path, folder: Path, pr
                                 progress_base=min(chunk_end_progress - 1, provider_progress_base + max(1, (provider_progress_span * 2) // 3)),
                                 progress_span=max(1, provider_progress_span // 3),
                                 deadline=voice_deadline,
-                        failed_spaces=failed_provider_spaces,
+                                failed_spaces=failed_provider_spaces,
                                 provider_timeout_seconds=150.0,
                             )
                         except Exception as fallback_error:
@@ -920,7 +920,7 @@ def synthesize_cloned_voice(script: str, reference_audio: Path, folder: Path, pr
                                 progress_base=min(chunk_end_progress - 1, provider_progress_base + max(1, (provider_progress_span * 2) // 3)),
                                 progress_span=max(1, provider_progress_span // 3),
                                 deadline=voice_deadline,
-                        failed_spaces=failed_provider_spaces,
+                                failed_spaces=failed_provider_spaces,
                                 provider_timeout_seconds=120.0,
                             )
                         except Exception as fallback_error:
