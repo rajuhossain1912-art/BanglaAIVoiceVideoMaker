@@ -560,6 +560,12 @@ def _clone_with_maya_bengali(script: str, normalized: Path, space: str, timeout_
     ], 45)
     if not reference.exists() or reference.stat().st_size < 100:
         raise RuntimeError("Maya reference audio could not be prepared")
+    reference_duration = duration_of(reference)
+    if reference_duration < 3.0:
+        raise RuntimeError(
+            "Maya voice cloning requires at least 3 seconds of reference audio; "
+            f"received {reference_duration:.1f} seconds"
+        )
     reference_text = transcribe_uploaded_audio(reference, normalized.parent)
     if not reference_text.strip():
         raise RuntimeError("Maya voice-clone reference transcript is empty")
