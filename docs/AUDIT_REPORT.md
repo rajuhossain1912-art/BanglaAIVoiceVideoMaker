@@ -4128,6 +4128,18 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-11-29T16:56:45.186Z
+- Branch: `main`
+- Push range: `94f30c68c30c986698af3930a3e03ece542e2e3f` → `17a771c83eb6aaf8ec3f5949275c9d3c47e7704b`
+- Pushed by: rajuhossain1912-art
+- Commit: [17a771c83eb6](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/17a771c83eb6aaf8ec3f5949275c9d3c47e7704b) — Add Edge neural TTS fallback for Bengali and English
+- Changed files:
+  - `backend/app.py`
+  - `backend/requirements.txt`
+  - `backend/tests/test_auto_tts_fallback.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
