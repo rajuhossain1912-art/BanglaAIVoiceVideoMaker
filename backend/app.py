@@ -39,6 +39,13 @@ VOICE_CLONE_BN_SPACES = [x.strip() for x in os.getenv("VOICE_CLONE_BN_SPACES", V
 VOICE_CLONE_BN_VAKYA_SPACES = [
     x.strip() for x in os.getenv("VOICE_CLONE_BN_VAKYA_SPACES", "").split(",") if x.strip()
 ]
+# Maya 2 Native is a separate multilingual Bengali/English cloning engine.
+# Its public Studio Space exposes a documented /clone_speak Gradio API.
+VOICE_CLONE_BN_MAYA_SPACES = [
+    x.strip() for x in os.getenv(
+        "VOICE_CLONE_BN_MAYA_SPACES", "maya-research/maya2-native-studio"
+    ).split(",") if x.strip()
+]
 # Independent Bengali voice-cloning fallback hosted as a public Gradio Space.
 # Its upstream XTTS checkpoint has separate model-license restrictions; keep
 # this adapter configurable so operators can disable it with an empty value.
@@ -540,6 +547,43 @@ def _clone_with_xtts_bengali(script: str, normalized: Path, space: str, timeout_
     return result, getattr(client, "src", "") or ""
 
 
+def _clone_with_maya_bengali(script: str, normalized: Path, space: str, timeout_seconds: float = 150.0):
+    """Use Maya 2 Native's multilingual zero-shot cloning API for Bengali."""
+    from gradio_client import handle_file
+    # Maya recommends a clean 3–10 second reference clip plus its exact transcript.
+    # The shared reference is capped at 12 seconds, so make a private 10-second
+    # temporary copy and transcribe that exact copy before uploading it.
+    reference = normalized.parent / f"maya-reference-{uuid.uuid4().hex}.wav"
+    run([
+        "ffmpeg", "-y", "-i", str(normalized), "-t", "10",
+        "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", str(reference),
+    ], 45)
+    if not reference.exists() or reference.stat().st_size < 100:
+        raise RuntimeError("Maya reference audio could not be prepared")
+    reference_text = transcribe_uploaded_audio(reference, normalized.parent)
+    if not reference_text.strip():
+        raise RuntimeError("Maya voice-clone reference transcript is empty")
+    client = _make_voice_gradio_client(space, min(180.0, max(1.0, timeout_seconds)))
+    result = _gradio_predict_with_timeout(
+        client,
+        script,
+        handle_file(str(reference)),
+        reference_text.strip(),
+        "bn",
+        "bn",
+        True,
+        0,
+        True,
+        timeout_seconds=timeout_seconds,
+        api_name="/clone_speak",
+    )
+    # Maya returns a metadata object containing audio_url rather than Gradio's
+    # usual FileData {path,url} shape. Normalize it for the common downloader.
+    if isinstance(result, dict) and result.get("audio_url"):
+        result = {"url": result["audio_url"]}
+    return result, getattr(client, "src", "") or ""
+
+
 def _clone_with_chatterbox(script: str, normalized: Path, space: str, timeout_seconds: float = 180.0):
     from gradio_client import handle_file
     client = _make_voice_gradio_client(space, min(180.0, max(1.0, timeout_seconds)))
@@ -833,6 +877,21 @@ def synthesize_cloned_voice(script: str, reference_audio: Path, folder: Path, pr
                             if "zerogpu quota exhausted" in str(fallback_error).lower():
                                 raise
                             fallback_errors.append(f"Vakya: {type(fallback_error).__name__}")
+                    if candidate is None and VOICE_CLONE_BN_MAYA_SPACES:
+                        try:
+                            candidate, provider = _clone_with_provider_fallback(
+                                text_chunk, normalized, VOICE_CLONE_BN_MAYA_SPACES, _clone_with_maya_bengali,
+                                "bn_maya_fallback", folder, f"clone-part-{index:03d}",
+                                progress_callback=progress_callback,
+                                progress_base=min(chunk_end_progress - 1, provider_progress_base + max(1, (provider_progress_span * 2) // 3)),
+                                progress_span=max(1, provider_progress_span // 3),
+                                deadline=voice_deadline,
+                                provider_timeout_seconds=150.0,
+                            )
+                        except Exception as fallback_error:
+                            if "zerogpu quota exhausted" in str(fallback_error).lower():
+                                raise
+                            fallback_errors.append(f"Maya 2 Native: {type(fallback_error).__name__}")
                     if candidate is None and VOICE_CLONE_BN_XTTS_SPACES:
                         try:
                             candidate, provider = _clone_with_provider_fallback(
