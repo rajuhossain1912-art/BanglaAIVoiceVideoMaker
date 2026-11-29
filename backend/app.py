@@ -232,8 +232,81 @@ def duration_of(path: Path) -> float:
         raise RuntimeError("অডিওর দৈর্ঘ্য নির্ণয় করা যায়নি") from exc
 
 
+def _edge_tts_voice_candidates(language: str):
+    """Return preferred Edge neural voices, prioritizing Bangladeshi Bengali."""
+    if language == "bn":
+        return [
+            "bn-BD-PradeepNeural",
+            "bn-IN-BashkarNeural",
+            "bn-IN-TanishaaNeural",
+            "bn-BD-NabanitaNeural",
+        ]
+    return ["en-US-GuyNeural", "en-US-JennyNeural"]
+
+
+def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 75.0):
+    """Best-effort Edge neural TTS with bounded attempts and local WAV normalization."""
+    import asyncio
+    import edge_tts
+
+    deadline = time.monotonic() + max(1.0, float(timeout_seconds))
+    audio_parts = []
+    selected_voices = []
+
+    for index, (language, text) in enumerate(chunks):
+        mp3_part = folder / f"speech-edge-{index:04d}.mp3"
+        wav_part = folder / f"speech-{index:04d}.wav"
+        last_error = None
+        for voice in _edge_tts_voice_candidates(language):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            try:
+                async def save_with_timeout():
+                    communicate = edge_tts.Communicate(text, voice)
+                    await asyncio.wait_for(
+                        communicate.save(str(mp3_part)),
+                        timeout=min(18.0, remaining),
+                    )
+
+                asyncio.run(save_with_timeout())
+                if not mp3_part.exists() or mp3_part.stat().st_size < 100:
+                    raise RuntimeError("Edge TTS returned an empty MP3 file")
+                run(
+                    [
+                        "ffmpeg", "-y", "-i", str(mp3_part), "-ac", "1",
+                        "-ar", "24000", "-c:a", "pcm_s16le", str(wav_part),
+                    ],
+                    30,
+                )
+                if not wav_part.exists() or wav_part.stat().st_size < 100:
+                    raise RuntimeError("Edge TTS audio conversion returned an empty WAV file")
+                audio_parts.append(wav_part)
+                selected_voices.append(voice)
+                last_error = None
+                break
+            except Exception as exc:
+                last_error = exc
+                for partial in (mp3_part, wav_part):
+                    try:
+                        partial.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+
+        if last_error is not None or len(audio_parts) != index + 1:
+            raise RuntimeError(
+                f"Edge TTS could not synthesize {language} chunk {index + 1}"
+            ) from last_error
+
+    print(
+        "VOICE_PROVIDER selected=Edge TTS voices=" + ",".join(dict.fromkeys(selected_voices)),
+        flush=True,
+    )
+    return audio_parts
+
+
 def synthesize_mixed_speech(script: str, folder: Path) -> Path:
-    """Prefer clearer online Google Translate TTS for Bangla/English; fall back to local eSpeak."""
+    """Use Google TTS, then Edge neural TTS, then local eSpeak as a resilient fallback."""
     tokens = re.findall(r"[\u0980-\u09FF]+|[A-Za-z0-9]+|[^A-Za-z0-9\u0980-\u09FF]+", script)
     chunks = []
     current_language = None
@@ -272,9 +345,7 @@ def synthesize_mixed_speech(script: str, folder: Path) -> Path:
                 tts_chunks.append((language, piece))
     chunks = tts_chunks
 
-    # Use free online TTS first; the local fallback is more robotic but works without network.
     audio_parts = []
-    provider = "Google TTS"
     try:
         from gtts import gTTS
         for index, (language, text) in enumerate(chunks):
@@ -286,19 +357,29 @@ def synthesize_mixed_speech(script: str, folder: Path) -> Path:
                 raise RuntimeError("Online speech returned an empty audio file")
             audio_parts.append(wav_part)
         print("VOICE_PROVIDER selected=Google TTS", flush=True)
-    except Exception as exc:
-        print(f"VOICE_PROVIDER fallback=eSpeak-NG error={type(exc).__name__}: {str(exc)[:160]}", flush=True)
+    except Exception as google_error:
+        print(
+            f"VOICE_PROVIDER fallback=Edge TTS google_error={type(google_error).__name__}: {str(google_error)[:120]}",
+            flush=True,
+        )
         audio_parts = []
-        provider = "eSpeak NG"
-        for index, (language, text) in enumerate(chunks):
-            part = folder / f"speech-{index:04d}.wav"
-            try:
-                run(["espeak-ng", "-v", language, "-s", "140", "-w", str(part), text], 120)
-            except Exception as fallback_exc:
-                raise RuntimeError(f"{'বাংলা' if language == 'bn' else 'ইংরেজি'} কণ্ঠ তৈরি করা যায়নি।") from fallback_exc
-            if not part.exists() or part.stat().st_size < 100:
-                raise RuntimeError("কণ্ঠের অডিও তৈরি হয়নি।")
-            audio_parts.append(part)
+        try:
+            audio_parts = _synthesize_edge_tts_chunks(chunks, folder, timeout_seconds=75.0)
+        except Exception as edge_error:
+            print(
+                f"VOICE_PROVIDER fallback=eSpeak-NG edge_error={type(edge_error).__name__}: {str(edge_error)[:160]}",
+                flush=True,
+            )
+            audio_parts = []
+            for index, (language, text) in enumerate(chunks):
+                part = folder / f"speech-{index:04d}.wav"
+                try:
+                    run(["espeak-ng", "-v", language, "-s", "140", "-w", str(part), text], 120)
+                except Exception as fallback_exc:
+                    raise RuntimeError(f"{'বাংলা' if language == 'bn' else 'ইংরেজি'} কণ্ঠ তৈরি করা যায়নি।") from fallback_exc
+                if not part.exists() or part.stat().st_size < 100:
+                    raise RuntimeError("কণ্ঠের অডিও তৈরি হয়নি।")
+                audio_parts.append(part)
 
     if len(audio_parts) == 1:
         return audio_parts[0]
@@ -307,7 +388,6 @@ def synthesize_mixed_speech(script: str, folder: Path) -> Path:
     combined = folder / "voice.wav"
     run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(listing), "-c:a", "pcm_s16le", str(combined)], 120)
     return combined
-
 
 def _write_gradio_audio_result(audio_result, folder: Path, stem: str, base_url: str = "", timeout_seconds: float = 45.0):
     """Normalize Gradio audio results, including FileData objects and relative URLs."""
