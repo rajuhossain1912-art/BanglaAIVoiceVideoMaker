@@ -4199,6 +4199,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-11-29T17:04:06.979Z
+- Branch: `main`
+- Push range: `17a771c83eb6aaf8ec3f5949275c9d3c47e7704b` → `4ddc690bfe0c55c505951dd6da9ad18fc090a885`
+- Pushed by: rajuhossain1912-art
+- Commit: [4ddc690bfe0c](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/4ddc690bfe0c55c505951dd6da9ad18fc090a885) — Remove unclear eSpeak NG voice fallback (#97)
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_auto_tts_fallback.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
