@@ -367,19 +367,13 @@ def synthesize_mixed_speech(script: str, folder: Path) -> Path:
             audio_parts = _synthesize_edge_tts_chunks(chunks, folder, timeout_seconds=75.0)
         except Exception as edge_error:
             print(
-                f"VOICE_PROVIDER fallback=eSpeak-NG edge_error={type(edge_error).__name__}: {str(edge_error)[:160]}",
+                f"VOICE_PROVIDER exhausted=Google+Edge edge_error={type(edge_error).__name__}: {str(edge_error)[:160]}",
                 flush=True,
             )
-            audio_parts = []
-            for index, (language, text) in enumerate(chunks):
-                part = folder / f"speech-{index:04d}.wav"
-                try:
-                    run(["espeak-ng", "-v", language, "-s", "140", "-w", str(part), text], 120)
-                except Exception as fallback_exc:
-                    raise RuntimeError(f"{'বাংলা' if language == 'bn' else 'ইংরেজি'} কণ্ঠ তৈরি করা যায়নি।") from fallback_exc
-                if not part.exists() or part.stat().st_size < 100:
-                    raise RuntimeError("কণ্ঠের অডিও তৈরি হয়নি।")
-                audio_parts.append(part)
+            raise RuntimeError(
+                "পরিষ্কার স্বয়ংক্রিয় কণ্ঠ তৈরি করা যায়নি। Google বা Edge-এর ফ্রি কণ্ঠসেবা সাময়িকভাবে ব্যস্ত। "
+                "কিছুক্ষণ পর আবার চেষ্টা করুন।"
+            ) from edge_error
 
     if len(audio_parts) == 1:
         return audio_parts[0]
