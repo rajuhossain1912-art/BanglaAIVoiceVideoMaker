@@ -58,7 +58,7 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
             self.assertTrue(output.exists())
             self.assertEqual(selected, [("বাংলা পরীক্ষা", "bn-BD-PradeepNeural")])
 
-    def test_edge_failure_falls_back_to_local_espeak(self):
+    def test_edge_failure_does_not_fall_back_to_unclear_espeak_voice(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             folder = Path(temp_dir)
 
@@ -78,19 +78,17 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
 
             def fake_run(command, timeout=240):
                 if command[0] == "espeak-ng":
-                    Path(command[command.index("-w") + 1]).write_bytes(b"local-espeak-wav" * 20)
-                elif command[0] == "ffmpeg":
-                    raise AssertionError("Edge conversion must not run after Edge request failure")
+                    raise AssertionError("eSpeak NG must never be used as a voice fallback")
+                if command[0] == "ffmpeg":
+                    raise AssertionError("No conversion should run after Edge request failure")
                 return b""
 
             with (
                 patch.dict("sys.modules", {"edge_tts": fake_edge, "gtts": fake_gtts}),
                 patch.object(video_app, "run", side_effect=fake_run),
             ):
-                output = video_app.synthesize_mixed_speech("বাংলা পরীক্ষা", folder)
-
-            self.assertTrue(output.exists())
-            self.assertGreater(output.stat().st_size, 100)
+                with self.assertRaisesRegex(RuntimeError, "পরিষ্কার স্বয়ংক্রিয় কণ্ঠ তৈরি করা যায়নি"):
+                    video_app.synthesize_mixed_speech("বাংলা পরীক্ষা", folder)
 
 
 if __name__ == "__main__":
