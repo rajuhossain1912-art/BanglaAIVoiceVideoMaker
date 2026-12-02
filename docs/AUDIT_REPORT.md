@@ -4293,6 +4293,16 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - `docs/VOICE_PROVIDER_MATRIX.md`
 - Result: **push recorded**; this is not a test or deployment success claim.
 
+
+### Source update — 2026-12-02T17:43:51.400Z
+- Branch: `main`
+- Push range: `a34406ed02578ad11b6dfff8990e316f6451c895` → `62d235502626a35daaa697084966d01aed8dda5d`
+- Pushed by: rajuhossain1912-art
+- Commit: [62d235502626](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/62d235502626a35daaa697084966d01aed8dda5d) — Update README for Google and Edge neural TTS fallback (#100)
+- Changed files:
+  - `README.md`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
