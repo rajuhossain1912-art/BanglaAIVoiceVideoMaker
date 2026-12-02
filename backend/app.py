@@ -5097,6 +5097,59 @@ def health():
     }
 
 
+def _provider_configuration_status():
+    """Return safe provider readiness metadata without exposing secret values."""
+    account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+    api_token = os.getenv(
+        "CLOUDFLARE_AI_API_TOKEN",
+        os.getenv("CLOUDFLARE_API_TOKEN", ""),
+    ).strip()
+    cloudflare_configured = bool(account_id and api_token)
+    return {
+        "cloudflare_workers_ai": {
+            "account_id_configured": bool(account_id),
+            "api_token_configured": bool(api_token),
+            "credentials_configured": cloudflare_configured,
+            "vision_review_model": os.getenv(
+                "CLOUDFLARE_VISION_REVIEW_MODEL",
+                "@cf/moondream/moondream3.1-9B-A2B",
+            ),
+            "whisper_model": "@cf/openai/whisper-large-v3-turbo",
+            "image_generation_fallback_enabled": "cloudflare_ai_images" in AI_IMAGE_PROVIDER_ORDER,
+            "note": (
+                "Credentials are configured; actual provider response and free quota are not tested by this read-only endpoint."
+                if cloudflare_configured else
+                "Cloudflare account ID and API token are required for Whisper and Moondream semantic image review."
+            ),
+        },
+        "image_generation": {
+            "enabled": AI_IMAGE_GENERATION_ENABLED,
+            "provider_order": AI_IMAGE_PROVIDER_ORDER,
+            "licensed_fallback_enabled": ALLOW_LICENSED_IMAGE_FALLBACK,
+        },
+        "automatic_voice": {
+            "google_tts_dependency_declared": True,
+            "edge_tts_dependency_declared": True,
+            "espeak_ng_enabled": False,
+        },
+        "persistent_job_storage": {
+            "cloudflare_r2_configured": bool(JOB_STORAGE.enabled),
+        },
+        "publication_safety": {
+            "fail_closed": True,
+            "unverified_scene_images_block_sharing": True,
+        },
+        "free_only": True,
+        "secrets_exposed": False,
+    }
+
+
+@app.get("/api/diagnostics")
+def provider_diagnostics():
+    """Show configuration presence only; never return tokens, account IDs, or user data."""
+    return _provider_configuration_status()
+
+
 @app.get("/api/version")
 def api_version():
     """Expose deployed source identity so the live server can be matched to GitHub history."""
