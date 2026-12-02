@@ -4280,6 +4280,19 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - `backend/app.py`
 - Result: **push recorded**; this is not a test or deployment success claim.
 
+
+### Source update — 2026-12-02T17:42:19.174Z
+- Branch: `main`
+- Push range: `039d4bd199a37a5f2dbb207a8ea77bc2c583b2eb` → `a34406ed02578ad11b6dfff8990e316f6451c895`
+- Pushed by: rajuhossain1912-art
+- Commit: [a34406ed0257](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/a34406ed02578ad11b6dfff8990e316f6451c895) — Make health checks independent of removed eSpeak NG (#99)
+- Changed files:
+  - `.github/workflows/backend-smoke.yml`
+  - `backend/app.py`
+  - `backend/tests/test_auto_tts_fallback.py`
+  - `docs/VOICE_PROVIDER_MATRIX.md`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
