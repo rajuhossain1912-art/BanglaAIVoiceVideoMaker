@@ -535,7 +535,7 @@ jobs:
       - name: Show backend logs on failure
         if: failure()
         run: docker logs bangla-video-api || true
-      - name: Verify live Render production health endpoint
+      - name: Verify live Render production health endpoint without local speech engine dependency
         env:
           API_BASE_URL: https://bangla-ai-voice-video-maker-api.onrender.com
         run: |
@@ -550,7 +550,8 @@ jobs:
               data = json.loads(Path("production-health.json").read_text(encoding="utf-8"))
               assert data.get("status") == "ok", data
               tools = data.get("tools", {})
-              assert all(tools.get(name) is True for name in ("ffmpeg", "ffprobe", "espeak-ng")), data
+              assert all(tools.get(name) is True for name in ("ffmpeg", "ffprobe")), data
+              assert "espeak-ng" not in tools, data
           except Exception:
               raise SystemExit(1)
           PY
