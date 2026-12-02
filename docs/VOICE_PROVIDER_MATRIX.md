@@ -2,6 +2,14 @@
 
 This document records the free/best-effort voice-cloning providers wired into the backend. A public demo is not an SLA: it may sleep, queue, change its API, or stop serving requests.
 
+## Automatic text-to-speech (not voice cloning)
+
+- Primary: Google TTS.
+- Fallback: Microsoft Edge Neural TTS, with Bangladeshi Bengali voices prioritized and English neural voices available.
+- If both services are unavailable, the backend returns a clear Bengali error and asks the user to retry. It does not generate robotic local speech.
+- Edge TTS uses an unofficial service interface; availability and free access are best-effort, not guaranteed.
+- The runtime image does not install eSpeak NG. It is not a health-check requirement or an automatic speech fallback.
+
 ## Bengali voice cloning
 
 | Order | Provider | Space | Status in app | Notes |
