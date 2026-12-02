@@ -328,7 +328,7 @@ def _combine_speech_parts(audio_parts, folder: Path) -> Path:
         return audio_parts[0]
     listing = folder / "audio-parts.txt"
     listing.write_text(
-        "".join(f"file '{part.as_posix()}'\\n" for part in audio_parts),
+        "".join(f"file '{part.as_posix()}'\n" for part in audio_parts),
         encoding="utf-8",
     )
     combined = folder / "voice.wav"
@@ -341,12 +341,12 @@ def _combine_speech_parts(audio_parts, folder: Path) -> Path:
 
 def synthesize_mixed_speech(script: str, folder: Path) -> Path:
     """Use automatic Edge neural voice selection, then Google TTS as fallback."""
-    tokens = re.findall(r"[\\u0980-\\u09FF]+|[A-Za-z0-9]+|[^A-Za-z0-9\\u0980-\\u09FF]+", script)
+    tokens = re.findall(r"[\u0980-\u09FF]+|[A-Za-z0-9]+|[^A-Za-z0-9\u0980-\u09FF]+", script)
     chunks = []
     current_language = None
     current_text = ""
     for token in tokens:
-        if re.search(r"[\\u0980-\\u09FF]", token):
+        if re.search(r"[\u0980-\u09FF]", token):
             language = "bn"
         elif re.search(r"[A-Za-z0-9]", token):
             language = "en"
