@@ -4269,6 +4269,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-02T17:37:56.384Z
+- Branch: `main`
+- Push range: `4ddc690bfe0c55c505951dd6da9ad18fc090a885` → `039d4bd199a37a5f2dbb207a8ea77bc2c583b2eb`
+- Pushed by: rajuhossain1912-art
+- Commit: [039d4bd199a3](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/039d4bd199a37a5f2dbb207a8ea77bc2c583b2eb) — Correct automatic TTS fallback documentation (#98)
+- Changed files:
+  - `Dockerfile`
+  - `backend/app.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
