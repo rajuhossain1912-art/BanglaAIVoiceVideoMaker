@@ -6,7 +6,6 @@ import com.rajuhossain.banglaaivoicemaker.BuildConfig
 import android.Manifest
 import android.app.DownloadManager
 import android.content.Context
-import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaMetadataRetriever
@@ -22,7 +21,6 @@ import java.util.Locale
 import android.speech.tts.TextToSpeech
 import android.speech.RecognizerIntent
 import android.os.Environment
-import android.provider.MediaStore
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -59,7 +57,6 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
