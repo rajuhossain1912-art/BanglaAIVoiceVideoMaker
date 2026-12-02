@@ -4303,6 +4303,16 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - `README.md`
 - Result: **push recorded**; this is not a test or deployment success claim.
 
+
+### Source update — 2026-12-02T17:52:08.950Z
+- Branch: `main`
+- Push range: `62d235502626a35daaa697084966d01aed8dda5d` → `0ad2ae70791b78fa87a1c0ee60b4f3e29d42507b`
+- Pushed by: rajuhossain1912-art
+- Commit: [0ad2ae70791b](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/0ad2ae70791b78fa87a1c0ee60b4f3e29d42507b) — docs: correct Bengali voice clone fallback order (#101)
+- Changed files:
+  - `docs/VOICE_PROVIDER_MATRIX.md`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
