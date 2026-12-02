@@ -306,7 +306,7 @@ def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 7
 
 
 def synthesize_mixed_speech(script: str, folder: Path) -> Path:
-    """Use Google TTS, then Edge neural TTS, then local eSpeak as a resilient fallback."""
+    """Use Google TTS, then Edge neural TTS; fail clearly if both providers are unavailable."""
     tokens = re.findall(r"[\u0980-\u09FF]+|[A-Za-z0-9]+|[^A-Za-z0-9\u0980-\u09FF]+", script)
     chunks = []
     current_language = None
