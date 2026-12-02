@@ -805,7 +805,7 @@ private fun VideoMakerScreen() {
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth(), enabled = !running && !isRecording
+            modifier = Modifier.fillMaxWidth(), enabled = !running && !mp3Running && !isRecording
         ) { Text(if (running) "ভিডিও তৈরি হচ্ছে" else "ভিডিও তৈরি করুন") }
 
         Button(
