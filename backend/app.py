@@ -5085,7 +5085,8 @@ def root():
 
 @app.get("/health")
 def health():
-    tools = {name: shutil.which(name) is not None for name in ("ffmpeg", "ffprobe", "espeak-ng")}
+    # eSpeak NG is intentionally not installed or used; only required media tools affect health.
+    tools = {name: shutil.which(name) is not None for name in ("ffmpeg", "ffprobe")}
     return {
         "status": "ok" if all(tools.values()) else "degraded",
         "tools": tools,
