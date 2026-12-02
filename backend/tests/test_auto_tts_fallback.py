@@ -23,7 +23,7 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
             ["en-US-GuyNeural", "en-US-JennyNeural"],
         )
 
-    def test_google_failure_uses_edge_neural_voice_before_espeak(self):
+    def test_google_failure_uses_edge_neural_voice(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             folder = Path(temp_dir)
             selected = []
@@ -89,6 +89,13 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
             ):
                 with self.assertRaisesRegex(RuntimeError, "পরিষ্কার স্বয়ংক্রিয় কণ্ঠ তৈরি করা যায়নি"):
                     video_app.synthesize_mixed_speech("বাংলা পরীক্ষা", folder)
+
+    def test_health_does_not_require_local_espeak_binary(self):
+        available = {"ffmpeg": "/usr/bin/ffmpeg", "ffprobe": "/usr/bin/ffprobe"}
+        with patch.object(video_app.shutil, "which", side_effect=lambda name: available.get(name)):
+            result = video_app.health()
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["tools"], {"ffmpeg": True, "ffprobe": True})
 
 
 if __name__ == "__main__":
