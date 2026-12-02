@@ -21,7 +21,6 @@ from typing import Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-from starlette.background import BackgroundTask
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
 try:
@@ -5018,44 +5017,6 @@ def render(job_id: str, script: str, mode: str, audio_path: Optional[Path], capt
             except Exception:
                 pass
         _persist_terminal_job(job_id)
-
-
-@app.post("/api/tts/mp3")
-def create_tts_mp3(script: str = Form("")):
-    """Create a standalone MP3 using the same automatic Bangla/English TTS pipeline."""
-    script = str(script or "").strip()
-    if not script:
-        raise HTTPException(400, "অডিও তৈরির জন্য আগে লেখা দিন।")
-    if len(script) > MAX_SCRIPT_CHARS:
-        raise HTTPException(413, f"লেখা সর্বোচ্চ {MAX_SCRIPT_CHARS} অক্ষরের হতে পারবে।")
-
-    export_dir = Path(tempfile.mkdtemp(prefix="bangla-voice-mp3-"))
-    try:
-        source_audio = synthesize_mixed_speech(script, export_dir)
-        mp3_path = export_dir / "BanglaAI-voice.mp3"
-        run(
-            [
-                "ffmpeg", "-y", "-i", str(source_audio), "-vn",
-                "-codec:a", "libmp3lame", "-q:a", "2",
-                "-ar", "24000", "-ac", "1", str(mp3_path),
-            ],
-            120,
-        )
-        if not mp3_path.exists() or mp3_path.stat().st_size < 100:
-            raise RuntimeError("MP3 ফাইল তৈরি করা যায়নি।")
-        return FileResponse(
-            path=str(mp3_path),
-            media_type="audio/mpeg",
-            filename="BanglaAI-voice.mp3",
-            background=BackgroundTask(shutil.rmtree, str(export_dir), ignore_errors=True),
-        )
-    except HTTPException:
-        shutil.rmtree(export_dir, ignore_errors=True)
-        raise
-    except Exception as exc:
-        shutil.rmtree(export_dir, ignore_errors=True)
-        print(f"VOICE_MP3_EXPORT_FAILED error={type(exc).__name__}: {str(exc)[:160]}", flush=True)
-        raise HTTPException(503, "স্বয়ংক্রিয় MP3 অডিও তৈরি করা যায়নি। ফ্রি কণ্ঠসেবা সাময়িকভাবে ব্যস্ত। পরে আবার চেষ্টা করুন।") from exc
 
 
 @app.post("/api/chat")
