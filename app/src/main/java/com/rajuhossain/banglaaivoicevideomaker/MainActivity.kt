@@ -6,6 +6,7 @@ import com.rajuhossain.banglaaivoicemaker.BuildConfig
 import android.Manifest
 import android.app.DownloadManager
 import android.content.Context
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaMetadataRetriever
@@ -21,6 +22,7 @@ import java.util.Locale
 import android.speech.tts.TextToSpeech
 import android.speech.RecognizerIntent
 import android.os.Environment
+import android.provider.MediaStore
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -57,6 +59,7 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
@@ -119,6 +122,7 @@ private fun VideoMakerScreen() {
     var progress by remember { mutableStateOf(0) }
     var online by remember { mutableStateOf(isInternetAvailable(context)) }
     var running by remember { mutableStateOf(false) }
+    var mp3Running by remember { mutableStateOf(false) }
     var downloadPath by remember { mutableStateOf("") }
     var currentJobId by remember { mutableStateOf("") }
     var reportRunning by remember { mutableStateOf(false) }
@@ -804,6 +808,37 @@ private fun VideoMakerScreen() {
             modifier = Modifier.fillMaxWidth(), enabled = !running && !isRecording
         ) { Text(if (running) "ভিডিও তৈরি হচ্ছে" else "ভিডিও তৈরি করুন") }
 
+        Button(
+            onClick = {
+                val apiBase = BuildConfig.API_BASE_URL.trim().trimEnd('/')
+                when {
+                    script.isBlank() -> status = "MP3 অডিও তৈরির জন্য আগে লেখা দিন।"
+                    !online -> status = "MP3 অডিও তৈরি করতে ইন্টারনেট সংযোগ দিন।"
+                    apiBase.isBlank() -> status = "অনলাইন API ঠিকানা এখনো সেট করা হয়নি।"
+                    else -> {
+                        mp3Running = true
+                        status = "লেখার ভাষা ও কথার ধরন বিশ্লেষণ করে MP3 অডিও তৈরি হচ্ছে।"
+                        scope.launch {
+                            try {
+                                val savedName = withContext(Dispatchers.IO) {
+                                    createMp3AndSave(context, apiBase, script.trim())
+                                }
+                                status = "স্বয়ংক্রিয় কণ্ঠে MP3 তৈরি হয়েছে। ফোনের Music/Bangla AI ফোল্ডারে সংরক্ষণ করা হয়েছে। ফাইল: " + savedName
+                            } catch (error: Exception) {
+                                status = "MP3 তৈরি করা যায়নি: " + (error.message ?: "অজানা সমস্যা")
+                            } finally {
+                                mp3Running = false
+                            }
+                        }
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !mp3Running && !running && !isRecording && script.isNotBlank()
+        ) {
+            Text(if (mp3Running) "MP3 অডিও তৈরি হচ্ছে" else "লেখা থেকে স্বয়ংক্রিয় MP3 তৈরি করুন")
+        }
+
         if (running) {
             Row(
                 modifier = Modifier.semantics {
@@ -1261,6 +1296,54 @@ private fun createJob(context: Context, baseUrl: String, script: String, mode: S
         connection.disconnect()
     }
 }
+
+private fun createMp3AndSave(context: Context, baseUrl: String, script: String): String {
+    val connection = (URL(baseUrl.trim().trimEnd('/') + "/api/tts/mp3").openConnection() as HttpURLConnection).apply {
+        requestMethod = "POST"
+        connectTimeout = 30000
+        readTimeout = 180000
+        doOutput = true
+        setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
+    }
+    try {
+        val payload = ("script=" + URLEncoder.encode(script, Charsets.UTF_8.name())).toByteArray(Charsets.UTF_8)
+        connection.outputStream.use { it.write(payload) }
+        val code = connection.responseCode
+        if (code !in 200..299) {
+            val body = connection.errorStream?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+            val detail = runCatching { JSONObject(body).optString("detail") }.getOrNull().orEmpty()
+            throw IllegalStateException(detail.ifBlank { "MP3 তৈরি করা যায়নি (HTTP $code)।" })
+        }
+        val audio = connection.inputStream.use { it.readBytes() }
+        if (audio.size < 100 || !connection.contentType.orEmpty().contains("audio", ignoreCase = true)) {
+            throw IllegalStateException("সার্ভার থেকে সঠিক MP3 অডিও পাওয়া যায়নি।")
+        }
+
+        val fileName = "BanglaAI-" + System.currentTimeMillis() + ".mp3"
+        val values = ContentValues().apply {
+            put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
+            put(MediaStore.Audio.Media.MIME_TYPE, "audio/mpeg")
+            put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/Bangla AI")
+            put(MediaStore.Audio.Media.IS_PENDING, 1)
+        }
+        val resolver = context.contentResolver
+        val uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+            ?: throw IllegalStateException("ফোনের Music ফোল্ডারে MP3 সংরক্ষণ করা যায়নি।")
+        try {
+            resolver.openOutputStream(uri, "w")?.use { it.write(audio) }
+                ?: throw IllegalStateException("MP3 ফাইল লেখার জায়গা পাওয়া যায়নি।")
+            val completed = ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }
+            resolver.update(uri, completed, null, null)
+        } catch (saveError: Exception) {
+            resolver.delete(uri, null, null)
+            throw saveError
+        }
+        return fileName
+    } finally {
+        connection.disconnect()
+    }
+}
+
 
 private fun getJobStatus(baseUrl: String, jobId: String): JSONObject {
     val connection = (URL(baseUrl + "/api/jobs/" + jobId).openConnection() as HttpURLConnection).apply {
