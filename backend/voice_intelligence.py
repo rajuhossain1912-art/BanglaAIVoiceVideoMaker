@@ -1,11 +1,10 @@
 """Lightweight automatic speech-style selection for free neural TTS providers.
 
-This module does not claim emotion synthesis where the provider has no style API.
-It selects a language-matched neural voice and conservative prosody settings from
-text cues, while preserving the original narration text.
+This module selects a language-matched neural voice and conservative prosody
+settings from text cues. It never rewrites the user's narration and does not
+claim studio emotion controls when a provider does not expose them.
 """
 import re
-
 
 _BN_VOICES = {
     "male": ["bn-BD-PradeepNeural", "bn-IN-BashkarNeural"],
@@ -16,53 +15,48 @@ _EN_VOICES = {
     "female": ["en-US-JennyNeural"],
 }
 
-_BN_FEMALE_CUES = ("ভালোবাসা", "মা", "মমতা", "অনুভূতি", "কোমল", "গল্প", "কবিতা")
-_BN_MALE_CUES = ("সংবাদ", "প্রতিবেদন", "ঘোষণা", "দায়িত্ব", "নেতৃত্ব", "সতর্কতা")
-_EN_FEMALE_CUES = ("love", "gentle", "story", "poem", "care", "feeling")
-_EN_MALE_CUES = ("news", "report", "announcement", "warning", "leadership", "documentary")
-
 
 def analyze_speech_style(text: str, language: str) -> dict:
-    """Return deterministic voice/prosody hints; never rewrite user text."""
     source = str(text or "").strip()
     normalized = source.lower()
     lang = "bn" if language == "bn" else "en"
 
     if lang == "bn":
-        female_score = sum(cue in source for cue in _BN_FEMALE_CUES)
-        male_score = sum(cue in source for cue in _BN_MALE_CUES)
+        female_score = sum(cue in source for cue in ("ভালোবাসা", "মা", "মমতা", "অনুভূতি", "কোমল", "গল্প", "কবিতা"))
+        male_score = sum(cue in source for cue in ("সংবাদ", "প্রতিবেদন", "ঘোষণা", "দায়িত্ব", "নেতৃত্ব", "সতর্কতা"))
+        sad_cues = ("দুঃখ", "কষ্ট", "শোক", "বেদনা")
+        urgent_cues = ("জরুরি", "সতর্ক", "সাবধান")
+        energetic_cues = ("অসাধারণ", "দারুণ", "অভিনন্দন")
+        inspiring_cues = ("অনুপ্রেরণা", "সাফল্য", "স্বপ্ন", "আত্মবিশ্বাস")
     else:
-        female_score = sum(cue in normalized for cue in _EN_FEMALE_CUES)
-        male_score = sum(cue in normalized for cue in _EN_MALE_CUES)
+        female_score = sum(cue in normalized for cue in ("love", "gentle", "story", "poem", "care", "feeling"))
+        male_score = sum(cue in normalized for cue in ("news", "report", "announcement", "warning", "leadership", "documentary"))
+        sad_cues = ("sad", "grief", "sorry", "pain")
+        urgent_cues = ("warning", "urgent", "alert", "caution")
+        energetic_cues = ("amazing", "wonderful", "congratulations", "fantastic")
+        inspiring_cues = ("inspire", "success", "dream", "confidence")
+
+    if any(cue in normalized for cue in sad_cues):
+        style, rate, pitch = "gentle", "-7%", "-2Hz"
+    elif any(cue in normalized for cue in urgent_cues):
+        style, rate, pitch = "serious", "-3%", "-1Hz"
+    elif re.search(r"[!?！？]{2,}", source) or any(cue in normalized for cue in energetic_cues):
+        style, rate, pitch = "energetic", "+4%", "+2Hz"
+    elif "?" in source or "؟" in source:
+        style, rate, pitch = "question", "+0%", "+1Hz"
+    elif any(cue in normalized for cue in inspiring_cues):
+        style, rate, pitch = "inspirational", "+1%", "+1Hz"
+    else:
+        style, rate, pitch = "natural", "+0%", "+0Hz"
 
     if female_score > male_score:
         gender = "female"
     elif male_score > female_score:
         gender = "male"
+    elif style in ("gentle", "question", "inspirational"):
+        gender = "female"
     else:
-        # A neutral tie-breaker avoids making every text sound the same.
-        gender = "female" if len(source) % 2 else "male"
-
-    if re.search(r"[!?！？]{2,}", source) or any(
-        cue in normalized for cue in ("অসাধারণ", "দারুণ", "অভিনন্দন", "amazing", "wonderful", "congratulations")
-    ):
-        style = "energetic"
-        rate, pitch = "+4%", "+2Hz"
-    elif any(cue in normalized for cue in ("দুঃখ", "কষ্ট", "শোক", "বেদনা", "sad", "grief", "sorry")):
-        style = "gentle"
-        rate, pitch = "-7%", "-2Hz"
-    elif any(cue in normalized for cue in ("জরুরি", "সতর্ক", "সাবধান", "warning", "urgent", "alert")):
-        style = "serious"
-        rate, pitch = "-3%", "-1Hz"
-    elif "?" in source or "؟" in source:
-        style = "question"
-        rate, pitch = "+0%", "+1Hz"
-    elif any(cue in normalized for cue in ("অনুপ্রেরণা", "সাফল্য", "স্বপ্ন", "আত্মবিশ্বাস", "inspire", "success", "dream")):
-        style = "inspirational"
-        rate, pitch = "+1%", "+1Hz"
-    else:
-        style = "natural"
-        rate, pitch = "+0%", "+0Hz"
+        gender = "male"
 
     voices = (_BN_VOICES if lang == "bn" else _EN_VOICES)[gender]
     return {
