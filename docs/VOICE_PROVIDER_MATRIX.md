@@ -12,11 +12,6 @@ This document records the free/best-effort voice providers wired into the backen
 - Edge TTS uses an unofficial service interface; availability and free access are best-effort, not guaranteed.
 - The runtime image does not install eSpeak NG. It is not a health-check requirement or an automatic speech fallback.
 
-## Standalone MP3 export
-
-- `POST /api/tts/mp3` accepts Bangla, English, or mixed-script text and returns an `audio/mpeg` MP3 file.
-- The Android app saves the generated file under `Music/Bangla AI` using Android MediaStore; no storage-permission prompt is required on supported modern Android versions.
-- This export uses automatic neural TTS and does not upload a personal voice sample.
 
 ## Bengali voice cloning
 
