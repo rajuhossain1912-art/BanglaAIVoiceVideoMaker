@@ -4313,6 +4313,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - `docs/VOICE_PROVIDER_MATRIX.md`
 - Result: **push recorded**; this is not a test or deployment success claim.
 
+
+### Source update — 2026-12-02T18:07:45.104Z
+- Branch: `main`
+- Push range: `0ad2ae70791b78fa87a1c0ee60b4f3e29d42507b` → `5f6a689817afab54062cb5421d4a1a630b084c91`
+- Pushed by: rajuhossain1912-art
+- Commit: [5f6a689817af](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/5f6a689817afab54062cb5421d4a1a630b084c91) — Add safe provider configuration diagnostics
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_provider_configuration_diagnostics.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
