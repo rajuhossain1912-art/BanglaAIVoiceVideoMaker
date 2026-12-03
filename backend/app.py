@@ -3348,8 +3348,7 @@ def _review_generated_image_against_scene(image_path: Path, narration: str, visu
         for attempt, question in enumerate(questions, start=1):
             payload = {
                 "task": "query", "image": image_data, "question": question,
-                "stream": False, "reasoning": False, "temperature": 0.0,
-                "top_p": 0.1, "max_tokens": 128,
+                "stream": False, "reasoning": False,
             }
             request = urllib.request.Request(
                 f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model_path}",
