@@ -56,7 +56,7 @@ class MoondreamWorkersAIRequestTests(unittest.TestCase):
             self.assertAlmostEqual(result["confidence"], 0.91)
             self.assertEqual(
                 set(captured),
-                {"task", "image", "question", "stream", "reasoning"},
+                {"task", "image", "question", "stream", "reasoning", "temperature", "top_p", "max_tokens"},
             )
             self.assertEqual(captured["task"], "query")
             self.assertTrue(captured["image"].startswith("data:image/jpeg;base64,"))
