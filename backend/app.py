@@ -24,6 +24,11 @@ from fastapi.responses import FileResponse
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
 try:
+    from .voice_intelligence import analyze_speech_style
+except ImportError:
+    from voice_intelligence import analyze_speech_style
+
+try:
     from .job_storage import R2JobStorage
 except ImportError:
     from job_storage import R2JobStorage
@@ -245,25 +250,33 @@ def _edge_tts_voice_candidates(language: str):
 
 
 def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 75.0):
-    """Best-effort Edge neural TTS with bounded attempts and local WAV normalization."""
+    """Synthesize with language- and text-aware neural voices plus gentle prosody."""
     import asyncio
     import edge_tts
 
     deadline = time.monotonic() + max(1.0, float(timeout_seconds))
     audio_parts = []
     selected_voices = []
+    selected_styles = []
 
     for index, (language, text) in enumerate(chunks):
         mp3_part = folder / f"speech-edge-{index:04d}.mp3"
         wav_part = folder / f"speech-{index:04d}.wav"
+        style = analyze_speech_style(text, language)
+        candidates = style.get("voice_candidates") or _edge_tts_voice_candidates(language)
         last_error = None
-        for voice in _edge_tts_voice_candidates(language):
+        for voice in candidates:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 break
             try:
                 async def save_with_timeout():
-                    communicate = edge_tts.Communicate(text, voice)
+                    communicate = edge_tts.Communicate(
+                        text,
+                        voice,
+                        rate=style.get("rate", "+0%"),
+                        pitch=style.get("pitch", "+0Hz"),
+                    )
                     await asyncio.wait_for(
                         communicate.save(str(mp3_part)),
                         timeout=min(18.0, remaining),
@@ -283,6 +296,7 @@ def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 7
                     raise RuntimeError("Edge TTS audio conversion returned an empty WAV file")
                 audio_parts.append(wav_part)
                 selected_voices.append(voice)
+                selected_styles.append(style.get("style", "natural"))
                 last_error = None
                 break
             except Exception as exc:
@@ -299,14 +313,34 @@ def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 7
             ) from last_error
 
     print(
-        "VOICE_PROVIDER selected=Edge TTS voices=" + ",".join(dict.fromkeys(selected_voices)),
+        "VOICE_PROVIDER selected=Edge Neural TTS"
+        + " voices=" + ",".join(dict.fromkeys(selected_voices))
+        + " styles=" + ",".join(dict.fromkeys(selected_styles)),
         flush=True,
     )
     return audio_parts
 
 
+def _combine_speech_parts(audio_parts, folder: Path) -> Path:
+    if not audio_parts:
+        raise RuntimeError("কোনো অডিও তৈরি হয়নি।")
+    if len(audio_parts) == 1:
+        return audio_parts[0]
+    listing = folder / "audio-parts.txt"
+    listing.write_text(
+        "".join(f"file '{part.as_posix()}'\n" for part in audio_parts),
+        encoding="utf-8",
+    )
+    combined = folder / "voice.wav"
+    run(
+        ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(listing), "-c:a", "pcm_s16le", str(combined)],
+        120,
+    )
+    return combined
+
+
 def synthesize_mixed_speech(script: str, folder: Path) -> Path:
-    """Use Google TTS, then Edge neural TTS; fail clearly if both providers are unavailable."""
+    """Use automatic Edge neural voice selection, then Google TTS as fallback."""
     tokens = re.findall(r"[\u0980-\u09FF]+|[A-Za-z0-9]+|[^A-Za-z0-9\u0980-\u09FF]+", script)
     chunks = []
     current_language = None
@@ -329,7 +363,6 @@ def synthesize_mixed_speech(script: str, folder: Path) -> Path:
     if not chunks:
         raise RuntimeError("পড়ার মতো লেখা পাওয়া যায়নি।")
 
-    # Split long language runs into manageable requests for free TTS endpoints.
     tts_chunks = []
     for language, text in chunks:
         remaining = text.strip()
@@ -345,6 +378,15 @@ def synthesize_mixed_speech(script: str, folder: Path) -> Path:
                 tts_chunks.append((language, piece))
     chunks = tts_chunks
 
+    try:
+        audio_parts = _synthesize_edge_tts_chunks(chunks, folder, timeout_seconds=75.0)
+        return _combine_speech_parts(audio_parts, folder)
+    except Exception as edge_error:
+        print(
+            f"VOICE_PROVIDER fallback=Google TTS edge_error={type(edge_error).__name__}: {str(edge_error)[:140]}",
+            flush=True,
+        )
+
     audio_parts = []
     try:
         from gtts import gTTS
@@ -352,36 +394,24 @@ def synthesize_mixed_speech(script: str, folder: Path) -> Path:
             mp3_part = folder / f"speech-{index:04d}.mp3"
             wav_part = folder / f"speech-{index:04d}.wav"
             gTTS(text=text, lang=language, slow=False, timeout=(5, 18)).save(str(mp3_part))
-            run(["ffmpeg", "-y", "-i", str(mp3_part), "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", str(wav_part)], 45)
+            run(
+                ["ffmpeg", "-y", "-i", str(mp3_part), "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", str(wav_part)],
+                45,
+            )
             if not wav_part.exists() or wav_part.stat().st_size < 100:
-                raise RuntimeError("Online speech returned an empty audio file")
+                raise RuntimeError("Google TTS returned an empty audio file")
             audio_parts.append(wav_part)
-        print("VOICE_PROVIDER selected=Google TTS", flush=True)
+        print("VOICE_PROVIDER selected=Google TTS fallback=true", flush=True)
+        return _combine_speech_parts(audio_parts, folder)
     except Exception as google_error:
         print(
-            f"VOICE_PROVIDER fallback=Edge TTS google_error={type(google_error).__name__}: {str(google_error)[:120]}",
+            f"VOICE_PROVIDER exhausted=Edge+Google google_error={type(google_error).__name__}: {str(google_error)[:160]}",
             flush=True,
         )
-        audio_parts = []
-        try:
-            audio_parts = _synthesize_edge_tts_chunks(chunks, folder, timeout_seconds=75.0)
-        except Exception as edge_error:
-            print(
-                f"VOICE_PROVIDER exhausted=Google+Edge edge_error={type(edge_error).__name__}: {str(edge_error)[:160]}",
-                flush=True,
-            )
-            raise RuntimeError(
-                "পরিষ্কার স্বয়ংক্রিয় কণ্ঠ তৈরি করা যায়নি। Google বা Edge-এর ফ্রি কণ্ঠসেবা সাময়িকভাবে ব্যস্ত। "
-                "কিছুক্ষণ পর আবার চেষ্টা করুন।"
-            ) from edge_error
+        raise RuntimeError(
+            "পরিষ্কার স্বয়ংক্রিয় কণ্ঠ তৈরি করা যায়নি। Edge Neural বা Google-এর ফ্রি কণ্ঠসেবা সাময়িকভাবে ব্যস্ত। কিছুক্ষণ পর আবার চেষ্টা করুন।"
+        ) from google_error
 
-    if len(audio_parts) == 1:
-        return audio_parts[0]
-    listing = folder / "audio-parts.txt"
-    listing.write_text("".join(f"file '{part.as_posix()}'\n" for part in audio_parts), encoding="utf-8")
-    combined = folder / "voice.wav"
-    run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(listing), "-c:a", "pcm_s16le", str(combined)], 120)
-    return combined
 
 def _write_gradio_audio_result(audio_result, folder: Path, stem: str, base_url: str = "", timeout_seconds: float = 45.0):
     """Normalize Gradio audio results, including FileData objects and relative URLs."""

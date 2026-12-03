@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from backend import app as video_app
+from backend.voice_intelligence import analyze_speech_style
 
 
 class AutomaticVoiceFallbackTests(unittest.TestCase):
@@ -23,22 +24,34 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
             ["en-US-GuyNeural", "en-US-JennyNeural"],
         )
 
-    def test_google_failure_uses_edge_neural_voice(self):
+    def test_text_analysis_selects_language_voice_and_prosody(self):
+        bengali = analyze_speech_style("সংবাদ প্রতিবেদন", "bn")
+        self.assertEqual(bengali["language"], "bn")
+        self.assertEqual(bengali["gender"], "male")
+        self.assertEqual(bengali["style"], "serious")
+        self.assertEqual(bengali["voice_candidates"][0], "bn-BD-PradeepNeural")
+
+        english = analyze_speech_style("A gentle story about love.", "en")
+        self.assertEqual(english["language"], "en")
+        self.assertEqual(english["gender"], "female")
+        self.assertEqual(english["voice_candidates"], ["en-US-JennyNeural"])
+
+    def test_edge_neural_is_primary_and_receives_automatic_prosody(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             folder = Path(temp_dir)
             selected = []
 
             class FakeCommunicate:
-                def __init__(self, text, voice):
-                    selected.append((text, voice))
+                def __init__(self, text, voice, **kwargs):
+                    selected.append((text, voice, kwargs))
 
                 async def save(self, path):
                     Path(path).write_bytes(b"edge-generated-mp3" * 20)
 
             fake_edge = SimpleNamespace(Communicate=FakeCommunicate)
             fake_gtts = SimpleNamespace(
-                gTTS=lambda **kwargs: SimpleNamespace(
-                    save=lambda path: (_ for _ in ()).throw(RuntimeError("Google unavailable"))
+                gTTS=lambda **kwargs: (_ for _ in ()).throw(
+                    AssertionError("Google should only run after Edge fails")
                 )
             )
 
@@ -46,46 +59,77 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
                 if command[0] == "ffmpeg":
                     Path(command[-1]).write_bytes(b"normalized-edge-wav" * 20)
                 else:
-                    raise AssertionError("eSpeak must not run when Edge succeeds")
+                    raise AssertionError("Unexpected media command")
                 return b""
 
             with (
                 patch.dict("sys.modules", {"edge_tts": fake_edge, "gtts": fake_gtts}),
                 patch.object(video_app, "run", side_effect=fake_run),
             ):
-                output = video_app.synthesize_mixed_speech("বাংলা পরীক্ষা", folder)
+                output = video_app.synthesize_mixed_speech("সংবাদ প্রতিবেদন", folder)
 
             self.assertTrue(output.exists())
-            self.assertEqual(selected, [("বাংলা পরীক্ষা", "bn-BD-PradeepNeural")])
+            self.assertEqual(selected[0][0:2], ("সংবাদ প্রতিবেদন", "bn-BD-PradeepNeural"))
+            self.assertEqual(selected[0][2], {"rate": "-3%", "pitch": "-1Hz"})
 
-    def test_edge_failure_does_not_fall_back_to_unclear_espeak_voice(self):
+    def test_edge_failure_uses_google_fallback(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             folder = Path(temp_dir)
 
             class BrokenCommunicate:
-                def __init__(self, text, voice):
+                def __init__(self, text, voice, **kwargs):
                     pass
 
                 async def save(self, path):
                     raise RuntimeError("Edge endpoint unavailable")
 
             fake_edge = SimpleNamespace(Communicate=BrokenCommunicate)
-            fake_gtts = SimpleNamespace(
+            google_calls = []
+
+            def fake_gtts(**kwargs):
+                google_calls.append(kwargs)
+                return SimpleNamespace(save=lambda path: Path(path).write_bytes(b"google-mp3" * 20))
+
+            fake_google = SimpleNamespace(gTTS=fake_gtts)
+
+            def fake_run(command, timeout=240):
+                if command[0] == "ffmpeg":
+                    Path(command[-1]).write_bytes(b"normalized-google-wav" * 20)
+                else:
+                    raise AssertionError("eSpeak must never run")
+                return b""
+
+            with (
+                patch.dict("sys.modules", {"edge_tts": fake_edge, "gtts": fake_google}),
+                patch.object(video_app, "run", side_effect=fake_run),
+            ):
+                output = video_app.synthesize_mixed_speech("বাংলা পরীক্ষা", folder)
+
+            self.assertTrue(output.exists())
+            self.assertTrue(google_calls)
+            self.assertEqual(google_calls[0]["lang"], "bn")
+
+    def test_both_free_providers_fail_with_clear_error_and_no_espeak(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            folder = Path(temp_dir)
+
+            class BrokenCommunicate:
+                def __init__(self, text, voice, **kwargs):
+                    pass
+
+                async def save(self, path):
+                    raise RuntimeError("Edge endpoint unavailable")
+
+            fake_edge = SimpleNamespace(Communicate=BrokenCommunicate)
+            fake_google = SimpleNamespace(
                 gTTS=lambda **kwargs: SimpleNamespace(
                     save=lambda path: (_ for _ in ()).throw(RuntimeError("Google unavailable"))
                 )
             )
 
-            def fake_run(command, timeout=240):
-                if command[0] == "espeak-ng":
-                    raise AssertionError("eSpeak NG must never be used as a voice fallback")
-                if command[0] == "ffmpeg":
-                    raise AssertionError("No conversion should run after Edge request failure")
-                return b""
-
             with (
-                patch.dict("sys.modules", {"edge_tts": fake_edge, "gtts": fake_gtts}),
-                patch.object(video_app, "run", side_effect=fake_run),
+                patch.dict("sys.modules", {"edge_tts": fake_edge, "gtts": fake_google}),
+                patch.object(video_app, "run", side_effect=AssertionError("No local speech engine is allowed")),
             ):
                 with self.assertRaisesRegex(RuntimeError, "পরিষ্কার স্বয়ংক্রিয় কণ্ঠ তৈরি করা যায়নি"):
                     video_app.synthesize_mixed_speech("বাংলা পরীক্ষা", folder)

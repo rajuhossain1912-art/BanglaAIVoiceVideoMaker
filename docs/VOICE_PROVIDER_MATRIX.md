@@ -4,11 +4,14 @@ This document records the free/best-effort voice providers wired into the backen
 
 ## Automatic text-to-speech (not voice cloning)
 
-- Primary: Google TTS.
-- Fallback: Microsoft Edge Neural TTS, with Bangladeshi Bengali voices prioritized and English neural voices available.
+- Primary: Microsoft Edge Neural TTS, with automatic text-cue analysis to select a language-matched male/female neural voice and conservative rate/pitch settings.
+- Fallback: Google TTS when Edge is unavailable or returns unusable audio.
+- Text cues can select broad delivery hints (natural, gentle, serious, energetic, question, inspirational); this is heuristic prosody selection, not a claim that the provider exposes studio emotion controls.
+- Bengali voice candidates prioritize Bangladesh voices; English uses US neural voices.
 - If both services are unavailable, the backend returns a clear Bengali error and asks the user to retry. It does not generate robotic local speech.
 - Edge TTS uses an unofficial service interface; availability and free access are best-effort, not guaranteed.
 - The runtime image does not install eSpeak NG. It is not a health-check requirement or an automatic speech fallback.
+
 
 ## Bengali voice cloning
 
