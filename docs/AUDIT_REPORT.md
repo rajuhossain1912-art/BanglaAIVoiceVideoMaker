@@ -4583,6 +4583,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-03T07:55:40.257Z
+- Branch: `main`
+- Push range: `d45166272989caf8b4e547e1d47c8cd6e93386e4` → `bd9b14b73cc98235720a4573062fbcea76236fde`
+- Pushed by: rajuhossain1912-art
+- Commit: [bd9b14b73cc9](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/bd9b14b73cc98235720a4573062fbcea76236fde) — Fix Whisper word timestamp fallback (#105)
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_transcription_vad.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
