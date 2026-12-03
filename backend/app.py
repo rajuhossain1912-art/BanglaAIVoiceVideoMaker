@@ -1808,34 +1808,43 @@ def _review_scene_visual_prompts(scenes, prompts, model_names, planner_model, co
 
 
 def _extract_whisper_word_timestamps(result, offset_seconds=0.0):
-    """Read word timestamps only when the provider actually returns explicit word entries."""
+    """Read explicit word timestamps, falling back to segment words when top-level entries are unusable."""
     if not isinstance(result, dict):
         return []
-    entries = result.get("words")
-    if not isinstance(entries, list):
-        entries = []
-        segments = result.get("segments")
-        if isinstance(segments, list):
-            for segment in segments:
-                if isinstance(segment, dict) and isinstance(segment.get("words"), list):
-                    entries.extend(segment["words"])
-    timestamps = []
-    for item in entries:
-        if not isinstance(item, dict):
-            continue
-        word = str(item.get("word") or item.get("text") or "").strip()
-        try:
-            start = float(item.get("start"))
-            end = float(item.get("end"))
-        except (TypeError, ValueError):
-            continue
-        if word and math.isfinite(start) and math.isfinite(end) and 0 <= start < end:
-            timestamps.append({
-                "word": word,
-                "start": round(start + offset_seconds, 4),
-                "end": round(end + offset_seconds, 4),
-            })
-    return timestamps
+
+    def parse_entries(entries):
+        timestamps = []
+        for item in entries if isinstance(entries, list) else []:
+            if not isinstance(item, dict):
+                continue
+            word = str(item.get("word") or item.get("text") or "").strip()
+            try:
+                start = float(item.get("start"))
+                end = float(item.get("end"))
+            except (TypeError, ValueError):
+                continue
+            if word and math.isfinite(start) and math.isfinite(end) and 0 <= start < end:
+                timestamps.append({
+                    "word": word,
+                    "start": round(start + offset_seconds, 4),
+                    "end": round(end + offset_seconds, 4),
+                })
+        return timestamps
+
+    # Prefer the provider's top-level list when it contains usable entries.
+    timestamps = parse_entries(result.get("words"))
+    if timestamps:
+        return timestamps
+
+    # Some responses include an empty or unusable top-level list while
+    # still carrying explicit word timing inside each segment.
+    segment_entries = []
+    segments = result.get("segments")
+    if isinstance(segments, list):
+        for segment in segments:
+            if isinstance(segment, dict) and isinstance(segment.get("words"), list):
+                segment_entries.extend(segment["words"])
+    return parse_entries(segment_entries)
 
 
 def _parse_cloudflare_transcription_response(data, return_details=False, offset_seconds=0.0):
