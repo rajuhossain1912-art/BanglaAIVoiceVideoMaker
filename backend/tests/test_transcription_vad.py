@@ -271,5 +271,48 @@ class WhisperWordTimestampTests(unittest.TestCase):
         )
 
 
+    def test_falls_back_to_segment_words_when_top_level_words_is_empty(self):
+        parsed = video_app._parse_cloudflare_transcription_response({
+            "result": {
+                "text": "আমি আজ কথা বলি",
+                "words": [],
+                "segments": [{
+                    "words": [
+                        {"word": "আমি", "start": 0.1, "end": 0.5},
+                        {"word": "আজ", "start": 0.6, "end": 0.9},
+                    ],
+                }],
+            }
+        }, return_details=True)
+        self.assertEqual(
+            parsed["word_timestamps"],
+            [
+                {"word": "আমি", "start": 0.1, "end": 0.5},
+                {"word": "আজ", "start": 0.6, "end": 0.9},
+            ],
+        )
+
+    def test_falls_back_to_segment_words_when_top_level_entries_are_invalid(self):
+        parsed = video_app._parse_cloudflare_transcription_response({
+            "result": {
+                "text": "hello world",
+                "words": [{"word": "broken", "start": 1.0}],
+                "segments": [{
+                    "words": [
+                        {"word": "hello", "start": 0.1, "end": 0.4},
+                        {"word": "world", "start": 0.5, "end": 0.9},
+                    ],
+                }],
+            }
+        }, return_details=True)
+        self.assertEqual(
+            parsed["word_timestamps"],
+            [
+                {"word": "hello", "start": 0.1, "end": 0.4},
+                {"word": "world", "start": 0.5, "end": 0.9},
+            ],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
