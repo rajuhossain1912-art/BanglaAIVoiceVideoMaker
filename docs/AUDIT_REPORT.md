@@ -4442,6 +4442,19 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-03T04:55:39.405Z
+- Branch: `main`
+- Push range: `5f6a689817afab54062cb5421d4a1a630b084c91` → `40e340c8cf24010ce51df757b24f18d2289e21e9`
+- Pushed by: rajuhossain1912-art
+- Commit: [40e340c8cf24](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/40e340c8cf24010ce51df757b24f18d2289e21e9) — Add automatic neural voice selection for video narration
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_auto_tts_fallback.py`
+  - `backend/voice_intelligence.py`
+  - `docs/VOICE_PROVIDER_MATRIX.md`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
