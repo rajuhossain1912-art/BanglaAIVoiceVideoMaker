@@ -20,13 +20,18 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
 try:
     from .voice_intelligence import analyze_speech_style
 except ImportError:
     from voice_intelligence import analyze_speech_style
+
+try:
+    from .voice_catalog import VOICE_CATALOG, synthesize_voice_preview_bytes
+except ImportError:
+    from voice_catalog import VOICE_CATALOG, synthesize_voice_preview_bytes
 
 try:
     from .job_storage import R2JobStorage
@@ -5257,6 +5262,23 @@ def capabilities():
         "script_generation": {"available": False, "note": "Video creation uses the user's supplied script; the language model plans visuals and does not invent narration."},
         "free_only": True,
     }
+
+
+@app.get("/api/voice-preview")
+async def voice_preview(voice: str):
+    """Return a fixed, short audition sample for one whitelisted neural voice."""
+    if voice not in VOICE_CATALOG:
+        raise HTTPException(400, "নির্বাচিত কণ্ঠের পরিচয় সঠিক নয়।")
+    try:
+        audio_bytes = await synthesize_voice_preview_bytes(voice)
+    except Exception as exc:
+        print(f"VOICE_PREVIEW unavailable voice={voice} error={type(exc).__name__}", flush=True)
+        raise HTTPException(503, "এই কণ্ঠের নমুনা এখন তৈরি করা যাচ্ছে না। কিছুক্ষণ পর আবার চেষ্টা করুন।") from exc
+    return Response(
+        content=audio_bytes,
+        media_type="audio/mpeg",
+        headers={"Cache-Control": "no-store", "Content-Disposition": "inline; filename=voice-preview.mp3"},
+    )
 
 
 @app.post("/api/jobs", status_code=202)
