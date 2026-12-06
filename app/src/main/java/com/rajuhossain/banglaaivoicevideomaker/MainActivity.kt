@@ -1079,7 +1079,7 @@ private fun SettingsScreen(
 
         SettingsGroup(
             title = "স্বয়ংক্রিয় কণ্ঠ নির্বাচন",
-            summary = "পুরুষ বা নারী কণ্ঠ বেছে নিন এবং নমুনা শুনুন",
+            summary = "পুরুষ, নারী অথবা কথোপকথনের জন্য ডুয়েল কণ্ঠ বেছে নিন এবং নমুনা শুনুন",
             expanded = expandedSection == "voice_picker",
             onToggle = { expandedSection = if (expandedSection == "voice_picker") "" else "voice_picker" }
         ) {
@@ -1088,8 +1088,9 @@ private fun SettingsScreen(
             DisposableEffect(Unit) {
                 onDispose { runCatching { activePreview?.release() }; activePreview = null }
             }
-            Text("ভিডিওর স্বয়ংক্রিয় কণ্ঠ")
-            listOf("auto" to "লেখার ধরন অনুযায়ী স্বয়ংক্রিয়", "single_male" to "শুধু পুরুষ কণ্ঠ", "single_female" to "শুধু নারী কণ্ঠ").forEach { (value, label) ->
+            Text("ভিডিওর কণ্ঠের ধরন")
+            Text("ডুয়েল ভয়েসে AI কথোপকথনের বক্তা শনাক্ত করার চেষ্টা করবে। বক্তার পরিচয় বা কণ্ঠের ধরন নিশ্চিত না হলে নির্বাচিত মূল কণ্ঠ ব্যবহার হবে।", style = MaterialTheme.typography.bodySmall)
+            listOf("auto" to "লেখার ধরন অনুযায়ী স্বয়ংক্রিয়", "single_male" to "শুধু পুরুষ কণ্ঠ", "single_female" to "শুধু নারী কণ্ঠ", "dual" to "ডুয়েল ভয়েস — কথোপকথনে পুরুষ ও নারী কণ্ঠ").forEach { (value, label) ->
                 Row(Modifier.fillMaxWidth().selectable(selected = voiceMode == value, role = Role.RadioButton, onClick = { onVoiceModeChange(value) }).padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(selected = voiceMode == value, onClick = null)
                     Text(label)
