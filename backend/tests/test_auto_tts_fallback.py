@@ -224,5 +224,41 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
                 "bn-BD-NabanitaNeural", "bn-BD-PradeepNeural"
             ])
 
+
+    def test_dual_voice_newlines_preserve_turns_without_speaking_labels(self):
+        script = "রহিম: তুমি কেমন আছ?\\nকরিম: আমি ভালো আছি।"
+        units = video_app._split_dual_voice_units(script)
+        self.assertEqual(
+            units,
+            [
+                ("তুমি কেমন আছ?", "রহিম: তুমি কেমন আছ?"),
+                ("আমি ভালো আছি।", "করিম: আমি ভালো আছি।"),
+            ],
+        )
+        self.assertEqual(
+            video_app._split_dual_voice_sentences(script),
+            ["তুমি কেমন আছ?", "আমি ভালো আছি।"],
+        )
+
+    def test_dual_voice_line_without_punctuation_is_still_a_separate_turn(self):
+        script = "রহিম: তুমি কোথায়\\nকরিম: আমি বাড়িতে"
+        self.assertEqual(
+            video_app._split_dual_voice_units(script),
+            [
+                ("তুমি কোথায়", "রহিম: তুমি কোথায়"),
+                ("আমি বাড়িতে", "করিম: আমি বাড়িতে"),
+            ],
+        )
+
+    def test_dual_voice_monologue_remains_unlabelled_and_ordered(self):
+        self.assertEqual(
+            video_app._split_dual_voice_units("আজ আমি বাইরে গেলাম।\\nতারপর বাসায় ফিরলাম।"),
+            [
+                ("আজ আমি বাইরে গেলাম।", "আজ আমি বাইরে গেলাম।"),
+                ("তারপর বাসায় ফিরলাম।", "তারপর বাসায় ফিরলাম।"),
+            ],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
