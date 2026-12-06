@@ -264,7 +264,8 @@ def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 7
     selected_voices = []
     selected_styles = []
 
-    for index, (language, text) in enumerate(chunks):
+    for index, chunk in enumerate(chunks):
+        language, text = chunk[:2]
         mp3_part = folder / f"speech-edge-{index:04d}.mp3"
         wav_part = folder / f"speech-{index:04d}.wav"
         style = analyze_speech_style(text, language)
