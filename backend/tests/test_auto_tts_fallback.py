@@ -179,5 +179,50 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
         self.assertEqual(result["tools"], {"ffmpeg": True, "ffprobe": True})
 
 
+
+    def test_dual_voice_response_requires_order_and_high_confidence(self):
+        raw = '[{"sentence":1,"speaker_gender":"female","confidence":0.95},{"sentence":2,"speaker_gender":"unknown","confidence":0.2}]'
+        self.assertEqual(video_app._parse_dual_voice_response(raw, 2), ["female", None])
+        self.assertIsNone(video_app._parse_dual_voice_response(
+            '[{"sentence":2,"speaker_gender":"male","confidence":0.99}]', 1
+        ))
+        self.assertIsNone(video_app._parse_dual_voice_response("not json", 1))
+
+    def test_dual_voice_sentence_split_preserves_dialogue_order(self):
+        self.assertEqual(
+            video_app._split_dual_voice_sentences("রহিম বলল, তুমি কেমন আছ? করিম বলল, ভালো আছি।"),
+            ["রহিম বলল, তুমি কেমন আছ?", "করিম বলল, ভালো আছি।"],
+        )
+
+    def test_dual_voice_synthesis_uses_attributed_gender_and_safe_fallback(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            selected = []
+            class FakeCommunicate:
+                def __init__(self, text, voice, **kwargs):
+                    selected.append((text, voice))
+                async def save(self, path):
+                    Path(path).write_bytes(b"edge-generated-mp3" * 20)
+            def fake_run(command, timeout=240):
+                if command[0] == "ffmpeg":
+                    Path(command[-1]).write_bytes(b"normalized-edge-wav" * 20)
+                else:
+                    raise AssertionError("Unexpected media command")
+                return b""
+            with (
+                patch.dict("sys.modules", {"edge_tts": SimpleNamespace(Communicate=FakeCommunicate)}),
+                patch.object(video_app, "_request_dual_voice_assignments", return_value=["female", None]),
+                patch.object(video_app, "analyze_speech_style", return_value={"gender": "male"}),
+                patch.object(video_app, "run", side_effect=fake_run),
+            ):
+                output = video_app.synthesize_mixed_speech(
+                    "রহিম বলল, তুমি কেমন আছ? করিম বলল, ভালো আছি।",
+                    Path(temp_dir), voice_mode="dual",
+                    male_voice="bn-BD-PradeepNeural", female_voice="bn-BD-NabanitaNeural",
+                )
+            self.assertTrue(output.exists())
+            self.assertEqual([voice for _, voice in selected], [
+                "bn-BD-NabanitaNeural", "bn-BD-PradeepNeural"
+            ])
+
 if __name__ == "__main__":
     unittest.main()
