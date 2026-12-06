@@ -528,7 +528,7 @@ def synthesize_mixed_speech(
     if voice_mode == "dual":
         sentences = _split_dual_voice_sentences(script)
         assignments = _request_dual_voice_assignments(sentences)
-        fallback_gender = analyze_speech_style(script, "bn")["gender"]
+        fallback_gender = "male"  # Conservative primary voice when the AI cannot identify a speaker.
         selected_chunks = []
         for sentence, assigned_gender in zip(sentences, assignments):
             gender = assigned_gender or fallback_gender
