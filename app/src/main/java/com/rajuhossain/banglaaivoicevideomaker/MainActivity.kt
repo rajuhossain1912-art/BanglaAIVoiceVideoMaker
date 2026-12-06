@@ -986,8 +986,13 @@ private fun VoiceChoiceRow(
             RadioButton(selected = selected, onClick = null)
             Text(label)
         }
-        OutlinedButton(onClick = onPlay) {
-            Text("Play")
+        OutlinedButton(
+            onClick = onPlay,
+            modifier = Modifier.semantics {
+                contentDescription = "$label কণ্ঠের নমুনা শুনুন"
+            }
+        ) {
+            Text("শুনুন")
         }
     }
 }
@@ -1083,7 +1088,7 @@ private fun SettingsScreen(
             expanded = expandedSection == "voice_picker",
             onToggle = { expandedSection = if (expandedSection == "voice_picker") "" else "voice_picker" }
         ) {
-            var previewStatus by remember { mutableStateOf("নমুনা শুনতে Play চাপুন।") }
+            var previewStatus by remember { mutableStateOf("কণ্ঠের নমুনা শুনতে শুনুন বোতাম চাপুন।") }
             var activePreview by remember { mutableStateOf<MediaPlayer?>(null) }
             DisposableEffect(Unit) {
                 onDispose { runCatching { activePreview?.release() }; activePreview = null }
