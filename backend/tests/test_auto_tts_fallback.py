@@ -260,5 +260,43 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
         )
 
 
+    def test_dual_voice_uses_selected_english_variants_for_each_speaker_slot(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            selected = []
+
+            class FakeCommunicate:
+                def __init__(self, text, voice, **kwargs):
+                    selected.append((text, voice))
+
+                async def save(self, path):
+                    Path(path).write_bytes(b"edge-generated-mp3" * 20)
+
+            def fake_run(command, timeout=240):
+                if command[0] == "ffmpeg":
+                    Path(command[-1]).write_bytes(b"normalized-edge-wav" * 20)
+                else:
+                    raise AssertionError("Unexpected media command")
+                return b""
+
+            with (
+                patch.dict("sys.modules", {"edge_tts": SimpleNamespace(Communicate=FakeCommunicate)}),
+                patch.object(video_app, "_request_dual_voice_assignments", return_value=["voice_2", "voice_1"]),
+                patch.object(video_app, "run", side_effect=fake_run),
+            ):
+                output = video_app.synthesize_mixed_speech(
+                    "Where are you going? I am going home.",
+                    Path(temp_dir),
+                    voice_mode="dual",
+                    male_voice="bn-BD-PradeepNeural",
+                    female_voice="bn-BD-NabanitaNeural",
+                )
+
+            self.assertTrue(output.exists())
+            self.assertEqual(
+                [voice for _text, voice in selected],
+                ["en-US-JennyNeural", "en-US-GuyNeural"],
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
