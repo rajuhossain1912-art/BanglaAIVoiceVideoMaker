@@ -226,7 +226,7 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
 
 
     def test_dual_voice_newlines_preserve_turns_without_speaking_labels(self):
-        script = "রহিম: তুমি কেমন আছ?\\nকরিম: আমি ভালো আছি।"
+        script = "রহিম: তুমি কেমন আছ?\nকরিম: আমি ভালো আছি।"
         units = video_app._split_dual_voice_units(script)
         self.assertEqual(
             units,
@@ -241,7 +241,7 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
         )
 
     def test_dual_voice_line_without_punctuation_is_still_a_separate_turn(self):
-        script = "রহিম: তুমি কোথায়\\nকরিম: আমি বাড়িতে"
+        script = "রহিম: তুমি কোথায়\nকরিম: আমি বাড়িতে"
         self.assertEqual(
             video_app._split_dual_voice_units(script),
             [
@@ -252,7 +252,7 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
 
     def test_dual_voice_monologue_remains_unlabelled_and_ordered(self):
         self.assertEqual(
-            video_app._split_dual_voice_units("আজ আমি বাইরে গেলাম।\\nতারপর বাসায় ফিরলাম।"),
+            video_app._split_dual_voice_units("আজ আমি বাইরে গেলাম।\nতারপর বাসায় ফিরলাম।"),
             [
                 ("আজ আমি বাইরে গেলাম।", "আজ আমি বাইরে গেলাম।"),
                 ("তারপর বাসায় ফিরলাম।", "তারপর বাসায় ফিরলাম।"),
