@@ -1089,7 +1089,7 @@ private fun SettingsScreen(
                 onDispose { runCatching { activePreview?.release() }; activePreview = null }
             }
             Text("ভিডিওর কণ্ঠের ধরন")
-            Text("ডুয়েল ভয়েসে AI কথোপকথনের বক্তা শনাক্ত করার চেষ্টা করবে। বক্তার পরিচয় বা কণ্ঠের ধরন নিশ্চিত না হলে নির্বাচিত মূল কণ্ঠ ব্যবহার হবে।", style = MaterialTheme.typography.bodySmall)
+            Text("ডুয়েল ভয়েসে AI কথোপকথনের বক্তা শনাক্ত করার চেষ্টা করবে। নিশ্চিত না হলে নির্বাচিত বাংলা পুরুষ কণ্ঠটি মূল কণ্ঠ হিসেবে ব্যবহার হবে।", style = MaterialTheme.typography.bodySmall)
             listOf("auto" to "লেখার ধরন অনুযায়ী স্বয়ংক্রিয়", "single_male" to "শুধু পুরুষ কণ্ঠ", "single_female" to "শুধু নারী কণ্ঠ", "dual" to "ডুয়েল ভয়েস — কথোপকথনে পুরুষ ও নারী কণ্ঠ").forEach { (value, label) ->
                 Row(Modifier.fillMaxWidth().selectable(selected = voiceMode == value, role = Role.RadioButton, onClick = { onVoiceModeChange(value) }).padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(selected = voiceMode == value, onClick = null)
