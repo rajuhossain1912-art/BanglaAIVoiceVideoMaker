@@ -254,7 +254,7 @@ def _edge_tts_voice_candidates(language: str):
     return ["en-US-GuyNeural", "en-US-JennyNeural"]
 
 
-def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 75.0):
+def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 75.0, exact_voice: bool = False):
     """Synthesize with language- and text-aware neural voices plus gentle prosody."""
     import asyncio
     import edge_tts
@@ -268,7 +268,9 @@ def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 7
         mp3_part = folder / f"speech-edge-{index:04d}.mp3"
         wav_part = folder / f"speech-{index:04d}.wav"
         style = analyze_speech_style(text, language)
-        candidates = style.get("voice_candidates") or _edge_tts_voice_candidates(language)
+        candidates = [chunks[index][2]] if len(chunks[index]) == 3 else (style.get("voice_candidates") or _edge_tts_voice_candidates(language))
+        if exact_voice:
+            candidates = candidates[:1]
         last_error = None
         for voice in candidates:
             remaining = deadline - time.monotonic()
@@ -344,8 +346,32 @@ def _combine_speech_parts(audio_parts, folder: Path) -> Path:
     return combined
 
 
-def synthesize_mixed_speech(script: str, folder: Path) -> Path:
-    """Use automatic Edge neural voice selection, then Google TTS as fallback."""
+def _voice_for_language(gender: str, language: str, male_voice: str, female_voice: str) -> str:
+    """Map the chosen gender to the matching language-specific neural voice."""
+    if gender not in ("male", "female"):
+        raise ValueError("Invalid voice gender")
+    selected = male_voice if gender == "male" else female_voice
+    selected_info = VOICE_CATALOG.get(selected)
+    if not selected_info or selected_info.get("gender") != gender:
+        raise ValueError("Selected voice does not match requested gender")
+    if selected_info.get("language") == language:
+        return selected
+    return {
+        ("male", "bn"): "bn-BD-PradeepNeural",
+        ("male", "en"): "en-US-GuyNeural",
+        ("female", "bn"): "bn-BD-NabanitaNeural",
+        ("female", "en"): "en-US-JennyNeural",
+    }[(gender, language)]
+
+
+def synthesize_mixed_speech(
+    script: str,
+    folder: Path,
+    voice_mode: str = "auto",
+    male_voice: str = "bn-BD-PradeepNeural",
+    female_voice: str = "bn-BD-NabanitaNeural",
+) -> Path:
+    """Synthesize with a selected gendered voice or the existing automatic style mode."""
     tokens = re.findall(r"[\u0980-\u09FF]+|[A-Za-z0-9]+|[^A-Za-z0-9\u0980-\u09FF]+", script)
     chunks = []
     current_language = None
@@ -382,6 +408,15 @@ def synthesize_mixed_speech(script: str, folder: Path) -> Path:
             if piece:
                 tts_chunks.append((language, piece))
     chunks = tts_chunks
+
+    if voice_mode not in ("auto", "single_male", "single_female"):
+        raise ValueError("Invalid voice mode")
+    if voice_mode != "auto":
+        gender = "male" if voice_mode == "single_male" else "female"
+        selected_chunks = [(language, text, _voice_for_language(gender, language, male_voice, female_voice)) for language, text in chunks]
+        audio_parts = _synthesize_edge_tts_chunks(selected_chunks, folder, timeout_seconds=75.0, exact_voice=True)
+        print(f"VOICE_SELECTION mode={voice_mode} selected_gender={gender}", flush=True)
+        return _combine_speech_parts(audio_parts, folder)
 
     try:
         audio_parts = _synthesize_edge_tts_chunks(chunks, folder, timeout_seconds=75.0)
@@ -4787,7 +4822,7 @@ def _transcription_failure_reason(error):
     return "অডিও প্রতিলিপি যাচাই সম্পন্ন হয়নি: " + type(error).__name__
 
 
-def render(job_id: str, script: str, mode: str, audio_path: Optional[Path], caption_offset: float = 0.0, scene_interval: int = 5):
+def render(job_id: str, script: str, mode: str, audio_path: Optional[Path], caption_offset: float = 0.0, scene_interval: int = 5, voice_mode: str = "auto", male_voice: str = "bn-BD-PradeepNeural", female_voice: str = "bn-BD-NabanitaNeural"):
     folder = WORK_DIR / job_id
     folder.mkdir(parents=True, exist_ok=True)
     uploaded_audio_path = audio_path
@@ -4836,7 +4871,7 @@ def render(job_id: str, script: str, mode: str, audio_path: Optional[Path], capt
                 except Exception:
                     pass
         elif audio_path is None:
-            audio_path = synthesize_mixed_speech(script, folder)
+            audio_path = synthesize_mixed_speech(script, folder, voice_mode, male_voice, female_voice)
         duration = duration_of(audio_path)
         narration_transcription = uploaded_transcription if isinstance(uploaded_transcription, dict) else None
         narration_transcription_error = None
@@ -5282,7 +5317,7 @@ async def voice_preview(voice: str):
 
 
 @app.post("/api/jobs", status_code=202)
-async def create_job(script: str = Form(""), mode: str = Form("auto"), audio: Optional[UploadFile] = File(None), voice_clone_consent: bool = Form(False), caption_offset: float = Form(0.0), scene_interval: int = Form(3)):
+async def create_job(script: str = Form(""), mode: str = Form("auto"), audio: Optional[UploadFile] = File(None), voice_clone_consent: bool = Form(False), caption_offset: float = Form(0.0), scene_interval: int = Form(3), voice_mode: str = Form("auto"), male_voice: str = Form("bn-BD-PradeepNeural"), female_voice: str = Form("bn-BD-NabanitaNeural")):
     script = script.strip()
     if mode not in ("auto", "audio", "clone"):
         raise HTTPException(400, "ভিডিও তৈরির পদ্ধতি সঠিক নয়।")
@@ -5294,6 +5329,12 @@ async def create_job(script: str = Form(""), mode: str = Form("auto"), audio: Op
         raise HTTPException(400, "সাবটাইটেলের সময় -১.৫ থেকে +১.৫ সেকেন্ডের মধ্যে দিন।")
     if scene_interval not in (3, 5, 10, 15, 20):
         raise HTTPException(400, "ছবি পরিবর্তনের বিরতি ৩, ৫, ১০, ১৫ অথবা ২০ সেকেন্ড হতে হবে।")
+    if voice_mode not in ("auto", "single_male", "single_female"):
+        raise HTTPException(400, "ভয়েসের ধরন সঠিক নয়।")
+    for voice_id, gender in ((male_voice, "male"), (female_voice, "female")):
+        voice_info = VOICE_CATALOG.get(voice_id)
+        if not voice_info or voice_info.get("gender") != gender:
+            raise HTTPException(400, "নির্বাচিত পুরুষ বা নারী কণ্ঠের পরিচয় সঠিক নয়।")
     if mode in ("audio", "clone") and audio is None:
         raise HTTPException(400, "অডিও ফাইল নির্বাচন করুন।")
     if mode == "clone":
@@ -5347,7 +5388,7 @@ async def create_job(script: str = Form(""), mode: str = Form("auto"), audio: Op
         raise HTTPException(400, "অডিও ফাইল পড়া বা সংরক্ষণ করা যায়নি। অন্য একটি ফাইল বেছে নিন।") from exc
     with LOCK:
         JOBS[job_id].update(status="queued", progress=0, message="অনুরোধ গ্রহণ করা হয়েছে")
-    threading.Thread(target=render, args=(job_id, script, mode, audio_path, caption_offset, scene_interval), daemon=True).start()
+    threading.Thread(target=render, args=(job_id, script, mode, audio_path, caption_offset, scene_interval, voice_mode, male_voice, female_voice), daemon=True).start()
     return {"id": job_id, "status": "queued", "status_url": f"/api/jobs/{job_id}", "download_url": f"/api/jobs/{job_id}/download"}
 
 
