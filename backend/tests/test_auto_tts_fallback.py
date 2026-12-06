@@ -260,6 +260,14 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
         )
 
 
+    def test_dual_voice_language_chunks_are_limited_to_tts_safe_size(self):
+        sentence = ("বাংলা শব্দ " * 1600).strip()
+        chunks = video_app._language_chunks_for_sentence(sentence)
+        self.assertGreater(len(chunks), 1)
+        self.assertTrue(all(language == "bn" for language, _ in chunks))
+        self.assertTrue(all(0 < len(text) <= 2500 for _, text in chunks))
+        self.assertEqual(" ".join(text for _, text in chunks), sentence)
+
     def test_dual_voice_uses_selected_english_variants_for_each_speaker_slot(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             selected = []
