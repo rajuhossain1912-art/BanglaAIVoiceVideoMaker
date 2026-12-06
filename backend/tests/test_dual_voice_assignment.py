@@ -78,5 +78,63 @@ class DualVoiceAssignmentTests(unittest.TestCase):
         self.assertEqual(result, ["voice_1"])
 
 
+    def test_monologue_can_be_kept_entirely_on_voice_one(self):
+        model_reply = json.dumps([
+            {"sentence": 1, "speaker_slot": "voice_1", "confidence": 0.98},
+            {"sentence": 2, "speaker_slot": "voice_1", "confidence": 0.97},
+        ])
+        payload = {"result": {"response": model_reply}}
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self, limit):
+                return json.dumps(payload).encode("utf-8")
+
+        with (
+            patch.dict(os.environ, {
+                "CLOUDFLARE_ACCOUNT_ID": "test-account",
+                "CLOUDFLARE_AI_API_TOKEN": "test-token",
+            }, clear=True),
+            patch.object(video_app.urllib.request, "urlopen", return_value=FakeResponse()),
+        ):
+            result = video_app._request_dual_voice_assignments([
+                "আজ আমরা একটি গল্প শুনব।", "গল্পটি খুব সুন্দর।"
+            ])
+
+        self.assertEqual(result, ["voice_1", "voice_1"])
+
+    def test_low_confidence_assignment_uses_safe_voice_one_fallback(self):
+        model_reply = json.dumps([
+            {"sentence": 1, "speaker_slot": "voice_2", "confidence": 0.42},
+        ])
+        payload = {"result": {"response": model_reply}}
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self, limit):
+                return json.dumps(payload).encode("utf-8")
+
+        with (
+            patch.dict(os.environ, {
+                "CLOUDFLARE_ACCOUNT_ID": "test-account",
+                "CLOUDFLARE_AI_API_TOKEN": "test-token",
+            }, clear=True),
+            patch.object(video_app.urllib.request, "urlopen", return_value=FakeResponse()),
+        ):
+            result = video_app._request_dual_voice_assignments(["আমি নিশ্চিত নই।"])
+
+        self.assertEqual(result, [None])
+
+
 if __name__ == "__main__":
     unittest.main()
