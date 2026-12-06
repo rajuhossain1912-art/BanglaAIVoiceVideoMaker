@@ -134,6 +134,43 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "পরিষ্কার স্বয়ংক্রিয় কণ্ঠ তৈরি করা যায়নি"):
                     video_app.synthesize_mixed_speech("বাংলা পরীক্ষা", folder)
 
+
+    def test_selected_gender_maps_to_matching_voice_in_both_languages(self):
+        self.assertEqual(video_app._voice_for_language("male", "bn", "bn-IN-BashkarNeural", "bn-IN-TanishaaNeural"), "bn-IN-BashkarNeural")
+        self.assertEqual(video_app._voice_for_language("male", "en", "bn-IN-BashkarNeural", "bn-IN-TanishaaNeural"), "en-US-GuyNeural")
+        self.assertEqual(video_app._voice_for_language("female", "bn", "bn-BD-PradeepNeural", "bn-IN-TanishaaNeural"), "bn-IN-TanishaaNeural")
+        self.assertEqual(video_app._voice_for_language("female", "en", "bn-BD-PradeepNeural", "bn-IN-TanishaaNeural"), "en-US-JennyNeural")
+
+    def test_selected_voice_mode_never_silently_switches_gender(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            folder = Path(temp_dir)
+            selected = []
+            class FakeCommunicate:
+                def __init__(self, text, voice, **kwargs):
+                    selected.append(voice)
+                async def save(self, path):
+                    Path(path).write_bytes(b"edge-generated-mp3" * 20)
+            fake_edge = SimpleNamespace(Communicate=FakeCommunicate)
+            fake_gtts = SimpleNamespace(gTTS=lambda **kwargs: (_ for _ in ()).throw(AssertionError("Selected voice mode must not silently fall back to Google")))
+            def fake_run(command, timeout=240):
+                if command[0] == "ffmpeg":
+                    Path(command[-1]).write_bytes(b"normalized-edge-wav" * 20)
+                else:
+                    raise AssertionError("Unexpected media command")
+                return b""
+            with (
+                patch.dict("sys.modules", {"edge_tts": fake_edge, "gtts": fake_gtts}),
+                patch.object(video_app, "run", side_effect=fake_run),
+            ):
+                output = video_app.synthesize_mixed_speech("বাংলা এবং English", folder, voice_mode="single_female", male_voice="bn-BD-PradeepNeural", female_voice="bn-IN-TanishaaNeural")
+            self.assertTrue(output.exists())
+            self.assertEqual(selected, ["bn-IN-TanishaaNeural", "en-US-JennyNeural"])
+
+    def test_selected_voice_mode_rejects_wrong_gender_voice(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                video_app.synthesize_mixed_speech("পরীক্ষা", Path(temp_dir), voice_mode="single_female", male_voice="bn-BD-PradeepNeural", female_voice="bn-BD-PradeepNeural")
+
     def test_health_does_not_require_local_espeak_binary(self):
         available = {"ffmpeg": "/usr/bin/ffmpeg", "ffprobe": "/usr/bin/ffprobe"}
         with patch.object(video_app.shutil, "which", side_effect=lambda name: available.get(name)):
