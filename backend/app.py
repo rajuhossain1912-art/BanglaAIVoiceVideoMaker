@@ -498,7 +498,23 @@ def _language_chunks_for_sentence(sentence: str):
         current_text += token
     if current_text.strip():
         chunks.append((current_language or "bn", current_text.strip()))
-    return chunks
+
+    # Keep each neural TTS request within the same safe size limit used by
+    # the single-voice path; dual mode must not send an entire long sentence.
+    bounded_chunks = []
+    for language, text in chunks:
+        remaining = text.strip()
+        while remaining:
+            if len(remaining) <= 2500:
+                piece, remaining = remaining, ""
+            else:
+                cut = remaining.rfind(" ", 0, 2501)
+                if cut < 1000:
+                    cut = 2500
+                piece, remaining = remaining[:cut].strip(), remaining[cut:].strip()
+            if piece:
+                bounded_chunks.append((language, piece))
+    return bounded_chunks
 
 
 def synthesize_mixed_speech(
