@@ -180,11 +180,11 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
 
 
 
-    def test_dual_voice_response_requires_order_and_high_confidence(self):
-        raw = '[{"sentence":1,"speaker_gender":"female","confidence":0.95},{"sentence":2,"speaker_gender":"unknown","confidence":0.2}]'
-        self.assertEqual(video_app._parse_dual_voice_response(raw, 2), ["female", None])
+    def test_dual_voice_response_assigns_slots_without_gender_guessing(self):
+        raw = '[{"sentence":1,"speaker_slot":"voice_1","confidence":0.95},{"sentence":2,"speaker_slot":"voice_2","confidence":0.88},{"sentence":3,"speaker_slot":"voice_2","confidence":0.2}]'
+        self.assertEqual(video_app._parse_dual_voice_response(raw, 3), ["voice_1", "voice_2", None])
         self.assertIsNone(video_app._parse_dual_voice_response(
-            '[{"sentence":2,"speaker_gender":"male","confidence":0.99}]', 1
+            '[{"sentence":2,"speaker_slot":"voice_2","confidence":0.99}]', 1
         ))
         self.assertIsNone(video_app._parse_dual_voice_response("not json", 1))
 
@@ -210,7 +210,7 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
                 return b""
             with (
                 patch.dict("sys.modules", {"edge_tts": SimpleNamespace(Communicate=FakeCommunicate)}),
-                patch.object(video_app, "_request_dual_voice_assignments", return_value=["female", None]),
+                patch.object(video_app, "_request_dual_voice_assignments", return_value=["voice_2", None]),
                 patch.object(video_app, "analyze_speech_style", return_value={"gender": "male"}),
                 patch.object(video_app, "run", side_effect=fake_run),
             ):
