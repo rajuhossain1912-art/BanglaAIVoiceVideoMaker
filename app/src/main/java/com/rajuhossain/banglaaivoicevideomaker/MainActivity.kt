@@ -1090,8 +1090,8 @@ private fun SettingsScreen(
         ) {
             var previewStatus by remember { mutableStateOf("কণ্ঠের নমুনা শুনতে শুনুন বোতাম চাপুন।") }
             var activePreview by remember { mutableStateOf<MediaPlayer?>(null) }
-            DisposableEffect(Unit) {
-                onDispose { runCatching { activePreview?.release() }; activePreview = null }
+            DisposableEffect(activePreview) {
+                onDispose { runCatching { activePreview?.release() } }
             }
             Text("ভিডিওর কণ্ঠের ধরন")
             Text("দুটি কণ্ঠ বেছে ডুয়েল চালু করলে নাম না থাকলেও AI ভাষা, প্রশ্ন-উত্তর ও কথার পালাবদল বুঝে দুই কণ্ঠ বসাবে। একক বর্ণনা হলে প্রথম কণ্ঠই থাকবে। একটি কণ্ঠ চাইলে শুধু পুরুষ বা শুধু নারী নির্বাচন করুন।", style = MaterialTheme.typography.bodySmall)
