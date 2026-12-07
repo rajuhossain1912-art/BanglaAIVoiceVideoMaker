@@ -347,6 +347,39 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
         )
 
 
+    def test_dual_voice_inline_speaker_labels_split_after_sentence_boundary(self):
+        script = "রহিম: তুমি কেমন আছ? করিম: আমি ভালো আছি।"
+        self.assertEqual(
+            video_app._split_dual_voice_units(script),
+            [
+                ("তুমি কেমন আছ?", "রহিম: তুমি কেমন আছ?"),
+                ("আমি ভালো আছি।", "করিম: আমি ভালো আছি।"),
+            ],
+        )
+
+    def test_dual_voice_inline_labels_keep_multi_sentence_turn_together(self):
+        script = "রহিম: আমি ভালো আছি। আজ বাইরে যাব। করিম: আমিও যাব।"
+        self.assertEqual(
+            video_app._split_dual_voice_units(script),
+            [
+                ("আমি ভালো আছি।", "রহিম: আমি ভালো আছি।"),
+                ("আজ বাইরে যাব।", "রহিম: আজ বাইরে যাব।"),
+                ("আমিও যাব।", "করিম: আমিও যাব।"),
+            ],
+        )
+
+    def test_dual_voice_does_not_treat_mid_sentence_colon_as_speaker_change(self):
+        script = "আজকের সময়: সকাল ১০টা। এরপর আমরা যাব।"
+        self.assertEqual(
+            video_app._split_dual_voice_units(script),
+            [
+                ("আজকের সময়: সকাল ১০টা।", "আজকের সময়: সকাল ১০টা।"),
+                ("এরপর আমরা যাব।", "এরপর আমরা যাব।"),
+            ],
+        )
+
+
+
 
 if __name__ == "__main__":
     unittest.main()
