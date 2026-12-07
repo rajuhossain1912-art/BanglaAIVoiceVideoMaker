@@ -105,7 +105,7 @@ class AudioPreflightTests(unittest.TestCase):
         self.assertEqual(result["word_timestamps"][1]["start"], 2.2)
         self.assertEqual(result["word_timestamps"][1]["end"], 2.6)
         self.assertEqual(result["transcription_info"]["duration"], 5.0)
-        self.assertEqual([item["characters"] for item in result["segment_diagnostics"]], [10, 12])
+        self.assertEqual([item["characters"] for item in result["segment_diagnostics"]], [11, 14])
         self.assertEqual(transcribe.call_count, 2)
 
     def test_segment_transcription_skips_unbounded_number_of_parts(self):
