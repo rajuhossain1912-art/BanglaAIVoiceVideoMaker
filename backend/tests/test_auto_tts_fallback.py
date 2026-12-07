@@ -12,7 +12,7 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
     def test_expected_tts_word_count_counts_bengali_words(self):
         self.assertEqual(
             video_app._expected_tts_word_count("জীবনে সফল হতে হলে কখনো হাল ছাড়া যাবে না।"),
-            8,
+            9,
         )
 
     def test_combined_audio_logs_segment_and_output_duration(self):
