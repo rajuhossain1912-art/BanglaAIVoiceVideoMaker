@@ -22,7 +22,7 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
             second = folder / "second.wav"
             first.write_bytes(b"first")
             second.write_bytes(b"second")
-            output = folder / "combined.wav"
+            output = folder / "voice.wav"
 
             def fake_run(command, timeout=240):
                 Path(command[-1]).write_bytes(b"combined")
