@@ -306,5 +306,47 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
             )
 
 
+    def test_dual_voice_slots_allow_two_voices_of_the_same_gender(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            selected = []
+            class FakeCommunicate:
+                def __init__(self, text, voice, **kwargs):
+                    selected.append((text, voice))
+                async def save(self, path):
+                    Path(path).write_bytes(b"edge-generated-mp3" * 20)
+            def fake_run(command, timeout=240):
+                if command[0] == "ffmpeg":
+                    Path(command[-1]).write_bytes(b"normalized-edge-wav" * 20)
+                else:
+                    raise AssertionError("Unexpected media command")
+                return b""
+            with (
+                patch.dict("sys.modules", {"edge_tts": SimpleNamespace(Communicate=FakeCommunicate)}),
+                patch.object(video_app, "_request_dual_voice_assignments", return_value=["voice_2", None]),
+                patch.object(video_app, "run", side_effect=fake_run),
+            ):
+                output = video_app.synthesize_mixed_speech(
+                    "প্রথম বক্তা বলল।\nদ্বিতীয় বক্তা উত্তর দিল।",
+                    Path(temp_dir), voice_mode="dual",
+                    voice_1_voice="bn-IN-BashkarNeural",
+                    voice_2_voice="bn-BD-PradeepNeural",
+                )
+            self.assertTrue(output.exists())
+            self.assertEqual([voice for _, voice in selected], [
+                "bn-BD-PradeepNeural", "bn-IN-BashkarNeural"
+            ])
+
+    def test_dual_slot_voice_keeps_gender_variant_for_english(self):
+        self.assertEqual(
+            video_app._voice_for_slot_language("bn-IN-BashkarNeural", "en"),
+            "en-US-GuyNeural",
+        )
+        self.assertEqual(
+            video_app._voice_for_slot_language("bn-IN-TanishaaNeural", "en"),
+            "en-US-JennyNeural",
+        )
+
+
+
 if __name__ == "__main__":
     unittest.main()
