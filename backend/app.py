@@ -2982,7 +2982,7 @@ def _distinct_scene_retry_prompt(base_prompt: Optional[str], scene_text: str):
 def _scene_mismatch_retry_prompt(narration: str, visual_prompt: Optional[str], rejected_description: str = ""):
     """Rebuild a rejected image prompt from narration first, never from planner output alone."""
     grounded_prompt = _english_visual_prompt(narration, visual_prompt)
-    rejected = re.sub(r"\\s+", " ", str(rejected_description or "")).strip()[:140]
+    rejected = re.sub(r"\s+", " ", str(rejected_description or "")).strip()[:140]
     instruction = (
         " Regenerate from the exact narrated subject and action above. "
         "The current narration is the source of truth; do not replace it with a neighboring scene. "
@@ -4850,10 +4850,31 @@ def _audio_preflight_failure_reason(audio_verification):
         counts = ""
         if isinstance(missing, int) and isinstance(extra, int):
             counts = f" মূল লেখার {missing}টি শব্দ অনুপস্থিত এবং {extra}টি অতিরিক্ত শব্দ শনাক্ত হয়েছে।"
+        diagnostics = []
+        transcript_preview = re.sub(
+            r"\\s+", " ", str(audio_verification.get("transcript_preview") or "")
+        ).strip()
+        if transcript_preview:
+            diagnostics.append("Whisper অডিওতে যা শুনেছে: " + transcript_preview[:500] + "।")
+        metadata = audio_verification.get("transcription_info")
+        if isinstance(metadata, list) and metadata and isinstance(metadata[0], dict):
+            info = metadata[0]
+            detected_language = str(info.get("language") or "").strip()
+            language_probability = info.get("language_probability")
+            if detected_language:
+                language_text = "Whisper শনাক্ত ভাষা " + detected_language
+                if isinstance(language_probability, (int, float)) and math.isfinite(float(language_probability)):
+                    language_text += ", ভাষা-আস্থা " + f"{float(language_probability) * 100:.1f}" + " শতাংশ"
+                diagnostics.append(language_text + "।")
+            duration = info.get("duration")
+            if isinstance(duration, (int, float)) and math.isfinite(float(duration)):
+                diagnostics.append("যাচাই করা অডিওর দৈর্ঘ্য " + f"{float(duration):.1f}" + " সেকেন্ড।")
+        diagnostic_text = (" " + " ".join(diagnostics)) if diagnostics else ""
         return (
             f"কণ্ঠের সঙ্গে মূল লেখার মিল মাত্র {percent}।{counts} "
-            "তাই অপ্রয়োজনীয়ভাবে ছবি ও ভিডিও তৈরি করে দীর্ঘ সময় নষ্ট করা হয়নি। "
-            "রেকর্ড করা নমুনা ও নির্বাচিত লেখা পরীক্ষা করে আবার চেষ্টা করুন।"
+            "তাই অপ্রয়োজনীয়ভাবে ছবি ও ভিডিও তৈরি করে দীর্ঘ সময় নষ্ট করা হয়নি।"
+            + diagnostic_text
+            + " রেকর্ড করা নমুনা ও নির্বাচিত লেখা পরীক্ষা করে আবার চেষ্টা করুন।"
         )
     return None
 
