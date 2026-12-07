@@ -76,6 +76,51 @@ class AudioPreflightTests(unittest.TestCase):
         self.assertFalse(decision["share_allowed"])
         self.assertEqual(decision["publication_status"], "blocked")
 
+    def test_segment_transcription_offsets_word_timestamps_and_reports_each_part(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "speech-0000.wav").write_bytes(b"audio-one")
+            (root / "speech-0001.wav").write_bytes(b"audio-two")
+            responses = [
+                {
+                    "text": "প্রথম বাক্য",
+                    "word_timestamps": [{"word": "প্রথম", "start": 0.1, "end": 0.4}],
+                    "transcription_info": [{"word_count": 2}],
+                },
+                {
+                    "text": "দ্বিতীয় বাক্য",
+                    "word_timestamps": [{"word": "দ্বিতীয়", "start": 0.2, "end": 0.6}],
+                    "transcription_info": [{"word_count": 2}],
+                },
+            ]
+            with patch.object(video_app, "duration_of", side_effect=[2.0, 3.0]), \\
+                 patch.object(video_app, "transcribe_uploaded_audio", side_effect=responses) as transcribe:
+                result = video_app._transcribe_narration_segments(root, language_hint="bn")
+
+        self.assertEqual(result["text"], "প্রথম বাক্য দ্বিতীয় বাক্য")
+        self.assertEqual(result["word_timestamps"][1]["start"], 2.2)
+        self.assertEqual(result["word_timestamps"][1]["end"], 2.6)
+        self.assertEqual(result["transcription_info"]["duration"], 5.0)
+        self.assertEqual([item["characters"] for item in result["segment_diagnostics"]], [10, 12])
+        self.assertEqual(transcribe.call_count, 2)
+
+    def test_segment_transcription_skips_unbounded_number_of_parts(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for index in range(9):
+                (root / f"speech-{index:04d}.wav").write_bytes(b"audio")
+            with patch.object(video_app, "transcribe_uploaded_audio") as transcribe:
+                self.assertIsNone(video_app._transcribe_narration_segments(root))
+            transcribe.assert_not_called()
+
     def test_unavailable_transcription_allows_diagnostic_render(self):
         reason = video_app._audio_preflight_failure_reason({
             "status": "unavailable",
