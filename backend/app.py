@@ -5368,6 +5368,62 @@ def render(job_id: str, script: str, mode: str, audio_path: Optional[Path], capt
                     "missing_tokens": None,
                     "extra_tokens": None,
                 }
+            # If whole-file Whisper still hears only a short prefix, inspect each
+            # generated sentence chunk independently. This localizes bad segments and
+            # can recover word timing without weakening the exact-match publication gate.
+            if (
+                preflight_audio_verification.get("status") in ("mismatch", "review_required")
+                and isinstance(preflight_audio_verification.get("similarity"), (int, float))
+                and float(preflight_audio_verification["similarity"]) < 0.78
+                and narration_transcription is not None
+            ):
+                try:
+                    with LOCK:
+                        JOBS[job_id]["progress"] = 29
+                        JOBS[job_id]["message"] = "প্রতিটি বাক্যের কণ্ঠ আলাদাভাবে যাচাই করা হচ্ছে"
+                    segment_transcription = _transcribe_narration_segments(
+                        folder, language_hint=language_hint
+                    )
+                    if segment_transcription:
+                        segment_verification = _audio_verification_from_transcription(
+                            script, segment_transcription
+                        )
+                        segment_verification["segment_diagnostics"] = segment_transcription.get(
+                            "segment_diagnostics", []
+                        )
+                        whole_score = preflight_audio_verification.get("similarity")
+                        segment_score = segment_verification.get("similarity")
+                        if (
+                            isinstance(segment_score, (int, float))
+                            and math.isfinite(float(segment_score))
+                            and (
+                                not isinstance(whole_score, (int, float))
+                                or float(segment_score) > float(whole_score)
+                            )
+                        ):
+                            preflight_audio_verification = segment_verification
+                            narration_transcription = segment_transcription
+                            print(
+                                "NARRATION_SEGMENT_QC selected=combined_segments "
+                                f"similarity={segment_score}",
+                                flush=True,
+                            )
+                        else:
+                            preflight_audio_verification["segment_diagnostics"] = (
+                                segment_transcription.get("segment_diagnostics", [])
+                            )
+                            print(
+                                "NARRATION_SEGMENT_QC selected=whole_file "
+                                f"whole_similarity={whole_score} "
+                                f"segment_similarity={segment_score}",
+                                flush=True,
+                            )
+                except Exception as segment_error:
+                    print(
+                        "NARRATION_SEGMENT_QC unavailable "
+                        f"error={type(segment_error).__name__}: {str(segment_error)[:140]}",
+                        flush=True,
+                    )
             preflight_failure = _audio_preflight_failure_reason(preflight_audio_verification)
             if preflight_failure:
                 with LOCK:
