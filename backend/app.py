@@ -325,7 +325,12 @@ def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 7
                 )
                 if not wav_part.exists() or wav_part.stat().st_size < 100:
                     raise RuntimeError("Edge TTS audio conversion returned an empty WAV file")
-                segment_duration = duration_of(wav_part)
+                try:
+                    segment_duration = duration_of(wav_part)
+                except Exception:
+                    # Duration telemetry must never turn a valid TTS response
+                    # into a failed job; the independent audio QC remains strict.
+                    segment_duration = 0.0
                 expected_words = len(re.findall(r"\\S+", text))
                 print(
                     "VOICE_SEGMENT "
