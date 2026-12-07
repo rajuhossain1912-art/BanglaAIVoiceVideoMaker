@@ -369,11 +369,11 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
         )
 
     def test_dual_voice_does_not_treat_mid_sentence_colon_as_speaker_change(self):
-        script = "আজকের সময়: সকাল ১০টা। এরপর আমরা যাব।"
+        script = "প্রথমে বললাম, সময়: সকাল ১০টা। এরপর আমরা যাব।"
         self.assertEqual(
             video_app._split_dual_voice_units(script),
             [
-                ("আজকের সময়: সকাল ১০টা।", "আজকের সময়: সকাল ১০টা।"),
+                ("প্রথমে বললাম, সময়: সকাল ১০টা।", "প্রথমে বললাম, সময়: সকাল ১০টা।"),
                 ("এরপর আমরা যাব।", "এরপর আমরা যাব।"),
             ],
         )
