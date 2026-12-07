@@ -88,8 +88,8 @@ private fun VideoMakerScreen() {
     var mode by remember { mutableStateOf("auto") }
     val voicePreferences = remember(context) { context.getSharedPreferences("voice_preferences", Context.MODE_PRIVATE) }
     var selectedVoiceMode by remember { mutableStateOf(voicePreferences.getString("voice_mode", "auto") ?: "auto") }
-    var selectedMaleVoice by remember { mutableStateOf(voicePreferences.getString("male_voice", "bn-BD-PradeepNeural") ?: "bn-BD-PradeepNeural") }
-    var selectedFemaleVoice by remember { mutableStateOf(voicePreferences.getString("female_voice", "bn-BD-NabanitaNeural") ?: "bn-BD-NabanitaNeural") }
+    var selectedVoice1 by remember { mutableStateOf(voicePreferences.getString("voice_1_voice", voicePreferences.getString("male_voice", "bn-BD-PradeepNeural")) ?: "bn-BD-PradeepNeural") }
+    var selectedVoice2 by remember { mutableStateOf(voicePreferences.getString("voice_2_voice", voicePreferences.getString("female_voice", "bn-BD-NabanitaNeural")) ?: "bn-BD-NabanitaNeural") }
     var cloneConsent by remember { mutableStateOf(false) }
     var captionOffset by remember { mutableStateOf(context.getSharedPreferences("video_settings", Context.MODE_PRIVATE).getFloat("caption_offset", 0f)) }
     var sceneInterval by remember { mutableStateOf(context.getSharedPreferences("video_settings", Context.MODE_PRIVATE).getInt("scene_interval", 3)) }
@@ -472,19 +472,19 @@ private fun VideoMakerScreen() {
             },
             hasSavedVoiceProfile = hasSavedVoiceProfile,
             voiceMode = selectedVoiceMode,
-            maleVoice = selectedMaleVoice,
-            femaleVoice = selectedFemaleVoice,
+            voice1 = selectedVoice1,
+            voice2 = selectedVoice2,
             onVoiceModeChange = { value ->
                 selectedVoiceMode = value
                 voicePreferences.edit().putString("voice_mode", value).apply()
             },
-            onMaleVoiceChange = { value ->
-                selectedMaleVoice = value
-                voicePreferences.edit().putString("male_voice", value).apply()
+            onVoice1Change = { value ->
+                selectedVoice1 = value
+                voicePreferences.edit().putString("voice_1_voice", value).apply()
             },
-            onFemaleVoiceChange = { value ->
-                selectedFemaleVoice = value
-                voicePreferences.edit().putString("female_voice", value).apply()
+            onVoice2Change = { value ->
+                selectedVoice2 = value
+                voicePreferences.edit().putString("voice_2_voice", value).apply()
             },
             onDeleteSavedFiles = {
                 val deleted = File(context.filesDir, "voice_profile_sample").delete()
@@ -777,7 +777,7 @@ private fun VideoMakerScreen() {
                         scope.launch {
                             var jobFinished = false
                             try {
-                                val job = withContext(Dispatchers.IO) { createJob(context, baseUrl, script.trim(), mode, audioUri, cloneConsent, captionOffset, sceneInterval, selectedVoiceMode, selectedMaleVoice, selectedFemaleVoice) }
+                                val job = withContext(Dispatchers.IO) { createJob(context, baseUrl, script.trim(), mode, audioUri, cloneConsent, captionOffset, sceneInterval, selectedVoiceMode, selectedVoice1, selectedVoice2) }
                                 val jobId = job.getString("id")
                                 videoJobPreferences.edit().putString("active_job_id", jobId).apply()
                                 status = "অনুরোধ গ্রহণ করা হয়েছে। ভিডিও তৈরি চলছে।"
@@ -1034,11 +1034,11 @@ private fun SettingsScreen(
     onSceneIntervalChange: (Int) -> Unit,
     hasSavedVoiceProfile: Boolean,
     voiceMode: String,
-    maleVoice: String,
-    femaleVoice: String,
+    voice1: String,
+    voice2: String,
     onVoiceModeChange: (String) -> Unit,
-    onMaleVoiceChange: (String) -> Unit,
-    onFemaleVoiceChange: (String) -> Unit,
+    onVoice1Change: (String) -> Unit,
+    onVoice2Change: (String) -> Unit,
     onDeleteSavedFiles: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -1094,7 +1094,7 @@ private fun SettingsScreen(
                 onDispose { runCatching { activePreview?.release() } }
             }
             Text("ভিডিওর কণ্ঠের ধরন")
-            Text("দুটি কণ্ঠ বেছে ডুয়েল চালু করলে নাম না থাকলেও AI ভাষা, প্রশ্ন-উত্তর ও কথার পালাবদল বুঝে দুই কণ্ঠ বসাবে। একক বর্ণনা হলে প্রথম কণ্ঠই থাকবে। একটি কণ্ঠ চাইলে শুধু পুরুষ বা শুধু নারী নির্বাচন করুন।", style = MaterialTheme.typography.bodySmall)
+            Text("দুটি কণ্ঠ আলাদাভাবে বেছে নিন—একই ধরনের দুটি পুরুষ বা দুটি নারী কণ্ঠও নেওয়া যাবে। ডুয়েল চালু করলে AI কথার পালাবদল বুঝে কণ্ঠ বসাবে; একক বর্ণনায় প্রথম কণ্ঠ থাকবে।", style = MaterialTheme.typography.bodySmall)
             listOf("auto" to "লেখার ধরন অনুযায়ী স্বয়ংক্রিয়", "single_male" to "শুধু পুরুষ কণ্ঠ", "single_female" to "শুধু নারী কণ্ঠ", "dual" to "ডুয়েল ভয়েস — নির্বাচিত দুটি কণ্ঠ").forEach { (value, label) ->
                 Row(Modifier.fillMaxWidth().selectable(selected = voiceMode == value, role = Role.RadioButton, onClick = { onVoiceModeChange(value) }).padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(selected = voiceMode == value, onClick = null)
@@ -1102,24 +1102,30 @@ private fun SettingsScreen(
                 }
             }
             HorizontalDivider()
-            Text("পুরুষ কণ্ঠ নির্বাচন")
-            listOf("bn-BD-PradeepNeural" to "বাংলা পুরুষ — বাংলাদেশ", "bn-IN-BashkarNeural" to "বাংলা পুরুষ — ভারত").forEach { (id, label) ->
-                VoiceChoiceRow(id, label, maleVoice == id, onSelect = { onMaleVoiceChange(id) }, onPlay = {
+            val voiceOptions = listOf(
+                "bn-BD-PradeepNeural" to "বাংলা পুরুষ — বাংলাদেশ",
+                "bn-IN-BashkarNeural" to "বাংলা পুরুষ — ভারত",
+                "bn-BD-NabanitaNeural" to "বাংলা নারী — বাংলাদেশ",
+                "bn-IN-TanishaaNeural" to "বাংলা নারী — ভারত"
+            )
+            Text("প্রথম কণ্ঠ — voice 1")
+            voiceOptions.forEach { (id, label) ->
+                VoiceChoiceRow(id, label, voice1 == id, onSelect = { onVoice1Change(id) }, onPlay = {
                     runCatching { activePreview?.release() }
                     previewStatus = "$label নমুনা লোড হচ্ছে।"
                     activePreview = playVoicePreview(BuildConfig.API_BASE_URL.trim().trimEnd('/'), id) { message -> previewStatus = message }
                 })
             }
             HorizontalDivider()
-            Text("নারী কণ্ঠ নির্বাচন")
-            listOf("bn-BD-NabanitaNeural" to "বাংলা নারী — বাংলাদেশ", "bn-IN-TanishaaNeural" to "বাংলা নারী — ভারত").forEach { (id, label) ->
-                VoiceChoiceRow(id, label, femaleVoice == id, onSelect = { onFemaleVoiceChange(id) }, onPlay = {
+            Text("দ্বিতীয় কণ্ঠ — voice 2")
+            voiceOptions.forEach { (id, label) ->
+                VoiceChoiceRow(id, label, voice2 == id, onSelect = { onVoice2Change(id) }, onPlay = {
                     runCatching { activePreview?.release() }
                     previewStatus = "$label নমুনা লোড হচ্ছে।"
                     activePreview = playVoicePreview(BuildConfig.API_BASE_URL.trim().trimEnd('/'), id) { message -> previewStatus = message }
                 })
             }
-            Text("ইংরেজি লেখার জন্য নির্বাচিত পুরুষ/নারী কণ্ঠের সঙ্গে মিল রেখে Guy বা Jenny কণ্ঠ ব্যবহার হবে।", style = MaterialTheme.typography.bodySmall)
+            Text("ইংরেজি অংশে একই বক্তার কণ্ঠের উপযুক্ত Guy বা Jenny সংস্করণ স্বয়ংক্রিয়ভাবে ব্যবহৃত হবে।", style = MaterialTheme.typography.bodySmall)
             Text(previewStatus, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             OutlinedButton(onClick = { runCatching { activePreview?.stop() }; runCatching { activePreview?.release() }; activePreview = null; previewStatus = "নমুনা শোনা বন্ধ হয়েছে।" }, modifier = Modifier.fillMaxWidth()) { Text("নমুনা শোনা বন্ধ করুন") }
         }
@@ -1328,7 +1334,7 @@ private suspend fun awaitVideoJob(
 }
 
 
-private fun createJob(context: Context, baseUrl: String, script: String, mode: String, audioUri: Uri?, cloneConsent: Boolean, captionOffset: Float, sceneInterval: Int, voiceMode: String, maleVoice: String, femaleVoice: String): JSONObject {
+private fun createJob(context: Context, baseUrl: String, script: String, mode: String, audioUri: Uri?, cloneConsent: Boolean, captionOffset: Float, sceneInterval: Int, voiceMode: String, voice1: String, voice2: String): JSONObject {
     val boundary = "----BanglaAI" + UUID.randomUUID().toString()
     val connection = (URL(baseUrl + "/api/jobs").openConnection() as HttpURLConnection).apply {
         requestMethod = "POST"
@@ -1351,8 +1357,8 @@ private fun createJob(context: Context, baseUrl: String, script: String, mode: S
             field("caption_offset", captionOffset.toString())
             field("scene_interval", sceneInterval.toString())
             field("voice_mode", voiceMode)
-            field("male_voice", maleVoice)
-            field("female_voice", femaleVoice)
+            field("voice_1_voice", voice1)
+            field("voice_2_voice", voice2)
             if (mode in listOf("audio", "clone") && audioUri != null) {
                 output.write(("--" + boundary + "\r\n").toByteArray())
                 output.write("Content-Disposition: form-data; name=\"audio\"; filename=\"voice-file\"\r\n".toByteArray())
