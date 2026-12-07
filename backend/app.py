@@ -4756,13 +4756,14 @@ def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path
 
 
 def _compare_script_transcript(script: str, transcript: str):
-    """Compare narration with its approved script and expose token-level QC counts."""
+    """Compare narration with its approved script using word and Bengali character evidence."""
     expected = _normalize_transcript_tokens(script)
     observed = _normalize_transcript_tokens(transcript)
     if not expected or not observed:
         return {
             "status": "unavailable",
             "similarity": None,
+            "character_similarity": None,
             "expected_tokens": len(expected),
             "transcribed_tokens": len(observed),
             "matched_tokens": None,
@@ -4772,15 +4773,32 @@ def _compare_script_transcript(script: str, transcript: str):
     matcher = difflib.SequenceMatcher(None, expected, observed, autojunk=False)
     similarity = matcher.ratio()
     matched_tokens = sum(block.size for block in matcher.get_matching_blocks())
-    if similarity < 0.78:
-        status = "mismatch"
-    elif similarity < 0.92:
+
+    # Whisper often preserves Bengali speech while mis-spelling vowel signs,
+    # conjuncts, or splitting a word. Compare the ordered character stream as
+    # a secondary diagnostic; never use it alone to authorize publication.
+    expected_chars = "".join(expected)
+    observed_chars = "".join(observed)
+    character_similarity = difflib.SequenceMatcher(
+        None, expected_chars, observed_chars, autojunk=False
+    ).ratio()
+    length_ratio = min(len(expected_chars), len(observed_chars)) / max(
+        len(expected_chars), len(observed_chars)
+    )
+    if similarity >= 0.92:
+        status = "matched"
+    elif similarity >= 0.78:
+        status = "review_required"
+    elif character_similarity >= 0.75 and length_ratio >= 0.75:
+        # Likely ASR spelling/tokenization noise: allow a diagnostic render,
+        # but keep the publication gate fail-closed for human review.
         status = "review_required"
     else:
-        status = "matched"
+        status = "mismatch"
     return {
         "status": status,
         "similarity": round(similarity, 4),
+        "character_similarity": round(character_similarity, 4),
         "expected_tokens": len(expected),
         "transcribed_tokens": len(observed),
         "matched_tokens": matched_tokens,
@@ -4835,6 +4853,16 @@ def _audio_preflight_failure_reason(audio_verification):
     status = audio_verification.get("status")
     missing = audio_verification.get("missing_tokens")
     extra = audio_verification.get("extra_tokens")
+    character_similarity = audio_verification.get("character_similarity")
+    if (
+        status == "review_required"
+        and isinstance(character_similarity, (int, float))
+        and math.isfinite(float(character_similarity))
+        and float(character_similarity) >= 0.75
+    ):
+        # Render a diagnostic draft so the user can inspect the narration.
+        # The publication gate still rejects review_required audio.
+        return None
     # A provider outage is not evidence that narration is wrong. Continue
     # rendering so the user can receive a diagnostic MP4, while the separate
     # publication gate remains fail-closed because audio verification is absent.
@@ -4869,6 +4897,13 @@ def _audio_preflight_failure_reason(audio_verification):
             duration = info.get("duration")
             if isinstance(duration, (int, float)) and math.isfinite(float(duration)):
                 diagnostics.append("যাচাই করা অডিওর দৈর্ঘ্য " + f"{float(duration):.1f}" + " সেকেন্ড।")
+        character_similarity = audio_verification.get("character_similarity")
+        if isinstance(character_similarity, (int, float)) and math.isfinite(float(character_similarity)):
+            diagnostics.append(
+                "বাংলা অক্ষর-ক্রমের আনুমানিক মিল "
+                + f"{float(character_similarity) * 100:.1f}"
+                + " শতাংশ; শব্দের নির্ভুলতা নিশ্চিত নয়, তাই প্রকাশের আগে পর্যালোচনা আবশ্যক।"
+            )
         diagnostic_text = (" " + " ".join(diagnostics)) if diagnostics else ""
         return (
             f"কণ্ঠের সঙ্গে মূল লেখার মিল মাত্র {percent}।{counts} "
