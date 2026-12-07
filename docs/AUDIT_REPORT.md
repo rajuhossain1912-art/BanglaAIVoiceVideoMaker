@@ -4653,6 +4653,22 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-07T18:21:45.777Z
+- Branch: `main`
+- Push range: `bd9b14b73cc98235720a4573062fbcea76236fde` → `917b090ddeb250cf475c9b6e2a912d0e8f575f27`
+- Pushed by: rajuhossain1912-art
+- Commit: [917b090ddeb2](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/917b090ddeb250cf475c9b6e2a912d0e8f575f27) — Add accessible neural voice preview and dual-speaker controls
+- Changed files:
+  - `app/src/main/java/com/rajuhossain/banglaaivoicevideomaker/MainActivity.kt`
+  - `backend/app.py`
+  - `backend/tests/test_auto_tts_fallback.py`
+  - `backend/tests/test_dual_voice_assignment.py`
+  - `backend/tests/test_dual_voice_job_api.py`
+  - `backend/tests/test_voice_preview.py`
+  - `backend/voice_catalog.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
