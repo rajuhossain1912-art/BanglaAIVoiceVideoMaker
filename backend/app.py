@@ -331,7 +331,7 @@ def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 7
                     # Duration telemetry must never turn a valid TTS response
                     # into a failed job; the independent audio QC remains strict.
                     segment_duration = 0.0
-                expected_words = len(re.findall(r"\\S+", text))
+                expected_words = len(re.findall(r"\S+", text))
                 print(
                     "VOICE_SEGMENT "
                     + f"index={index + 1} language={language} chars={len(text)} "
@@ -370,17 +370,33 @@ def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 7
 def _combine_speech_parts(audio_parts, folder: Path) -> Path:
     if not audio_parts:
         raise RuntimeError("কোনো অডিও তৈরি হয়নি।")
+    try:
+        segment_total = sum(duration_of(part) for part in audio_parts)
+    except Exception:
+        segment_total = 0.0
     if len(audio_parts) == 1:
-        return audio_parts[0]
-    listing = folder / "audio-parts.txt"
-    listing.write_text(
-        "".join(f"file '{part.as_posix()}'\n" for part in audio_parts),
-        encoding="utf-8",
-    )
-    combined = folder / "voice.wav"
-    run(
-        ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(listing), "-c:a", "pcm_s16le", str(combined)],
-        120,
+        combined = audio_parts[0]
+    else:
+        listing = folder / "audio-parts.txt"
+        listing.write_text(
+            "".join(f"file '{part.as_posix()}'\n" for part in audio_parts),
+            encoding="utf-8",
+        )
+        combined = folder / "voice.wav"
+        run(
+            ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(listing), "-c:a", "pcm_s16le", str(combined)],
+            120,
+        )
+    try:
+        combined_duration = duration_of(combined)
+    except Exception:
+        combined_duration = 0.0
+    print(
+        "VOICE_COMBINE "
+        + f"parts={len(audio_parts)} segment_total={segment_total:.2f}s "
+        + f"combined_duration={combined_duration:.2f}s "
+        + f"duration_delta={combined_duration - segment_total:.2f}s",
+        flush=True,
     )
     return combined
 
