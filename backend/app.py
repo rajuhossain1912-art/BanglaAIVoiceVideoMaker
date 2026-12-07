@@ -5048,7 +5048,7 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
             part, segment_folder, return_details=True,
             language_hint=language_hint, vad_filter=False,
         )
-        text = re.sub(r"\\s+", " ", str(details.get("text") or "")).strip()
+        text = re.sub(r"\s+", " ", str(details.get("text") or "")).strip()
         if not text:
             raise RuntimeError(f"বাক্যভিত্তিক অডিও {index + 1} থেকে কোনো প্রতিলিপি পাওয়া যায়নি।")
         transcripts.append(text)
