@@ -4889,6 +4889,16 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-07T22:34:57.298Z
+- Branch: `main`
+- Push range: `528882b518d860ba18798df63119af80b55f6556` → `4cfe652ff28ad10ad61029cf4463ded5cd68cb6d`
+- Pushed by: rajuhossain1912-art
+- Commit: [4cfe652ff28a](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/4cfe652ff28ad10ad61029cf4463ded5cd68cb6d) — Expose Whisper diagnostics when narration QC blocks (#110)
+- Changed files:
+  - `backend/app.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
