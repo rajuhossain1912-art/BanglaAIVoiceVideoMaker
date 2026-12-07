@@ -364,6 +364,21 @@ def _voice_for_language(gender: str, language: str, male_voice: str, female_voic
         ("female", "en"): "en-US-JennyNeural",
     }[(gender, language)]
 
+def _voice_for_slot_language(selected_voice: str, language: str) -> str:
+    """Keep a speaker slot's chosen voice identity across Bengali/English text."""
+    info = VOICE_CATALOG.get(selected_voice)
+    if not info:
+        raise ValueError("Unsupported speaker-slot voice")
+    if info.get("language") == language:
+        return selected_voice
+    gender = info["gender"]
+    return {
+        ("male", "bn"): "bn-BD-PradeepNeural",
+        ("male", "en"): "en-US-GuyNeural",
+        ("female", "bn"): "bn-BD-NabanitaNeural",
+        ("female", "en"): "en-US-JennyNeural",
+    }[(gender, language)]
+
 
 def _split_dual_voice_units(script: str):
     """Return speech text and speaker-context text, preserving line-based dialogue turns."""
@@ -523,8 +538,10 @@ def synthesize_mixed_speech(
     voice_mode: str = "auto",
     male_voice: str = "bn-BD-PradeepNeural",
     female_voice: str = "bn-BD-NabanitaNeural",
+    voice_1_voice: Optional[str] = None,
+    voice_2_voice: Optional[str] = None,
 ) -> Path:
-    """Synthesize with a selected gendered voice or the existing automatic style mode."""
+    """Synthesize using two independently selected speaker-slot voices."""
     tokens = re.findall(r"[\u0980-\u09FF]+|[A-Za-z0-9]+|[^A-Za-z0-9\u0980-\u09FF]+", script)
     chunks = []
     current_language = None
@@ -565,17 +582,20 @@ def synthesize_mixed_speech(
     if voice_mode not in ("auto", "single_male", "single_female", "dual"):
         raise ValueError("Invalid voice mode")
     if voice_mode == "dual":
+        voice_1_voice = voice_1_voice or male_voice
+        voice_2_voice = voice_2_voice or female_voice
+        if voice_1_voice not in VOICE_CATALOG or voice_2_voice not in VOICE_CATALOG:
+            raise ValueError("Unsupported dual voice selection")
         units = _split_dual_voice_units(script)
         speech_texts = [speech for speech, _context in units]
         speaker_context = [context for _speech, context in units]
         assignments = _request_dual_voice_assignments(speaker_context)
         selected_chunks = []
         for sentence, assigned_slot in zip(speech_texts, assignments):
-            selected_voice = female_voice if assigned_slot == "voice_2" else male_voice
+            selected_voice = voice_2_voice if assigned_slot == "voice_2" else voice_1_voice
             for language, piece in _language_chunks_for_sentence(sentence):
-                selected_chunks.append((language, piece, _voice_for_language(
-                    "female" if selected_voice == female_voice else "male",
-                    language, male_voice, female_voice
+                selected_chunks.append((language, piece, _voice_for_slot_language(
+                    selected_voice, language
                 )))
         if not selected_chunks:
             raise RuntimeError("পড়ার মতো লেখা পাওয়া যায়নি।")
@@ -4994,7 +5014,7 @@ def _transcription_failure_reason(error):
     return "অডিও প্রতিলিপি যাচাই সম্পন্ন হয়নি: " + type(error).__name__
 
 
-def render(job_id: str, script: str, mode: str, audio_path: Optional[Path], caption_offset: float = 0.0, scene_interval: int = 5, voice_mode: str = "auto", male_voice: str = "bn-BD-PradeepNeural", female_voice: str = "bn-BD-NabanitaNeural"):
+def render(job_id: str, script: str, mode: str, audio_path: Optional[Path], caption_offset: float = 0.0, scene_interval: int = 5, voice_mode: str = "auto", male_voice: str = "bn-BD-PradeepNeural", female_voice: str = "bn-BD-NabanitaNeural", voice_1_voice: Optional[str] = None, voice_2_voice: Optional[str] = None):
     folder = WORK_DIR / job_id
     folder.mkdir(parents=True, exist_ok=True)
     uploaded_audio_path = audio_path
@@ -5043,7 +5063,7 @@ def render(job_id: str, script: str, mode: str, audio_path: Optional[Path], capt
                 except Exception:
                     pass
         elif audio_path is None:
-            audio_path = synthesize_mixed_speech(script, folder, voice_mode, male_voice, female_voice)
+            audio_path = synthesize_mixed_speech(script, folder, voice_mode, male_voice, female_voice, voice_1_voice, voice_2_voice)
         duration = duration_of(audio_path)
         narration_transcription = uploaded_transcription if isinstance(uploaded_transcription, dict) else None
         narration_transcription_error = None
@@ -5489,7 +5509,7 @@ async def voice_preview(voice: str):
 
 
 @app.post("/api/jobs", status_code=202)
-async def create_job(script: str = Form(""), mode: str = Form("auto"), audio: Optional[UploadFile] = File(None), voice_clone_consent: bool = Form(False), caption_offset: float = Form(0.0), scene_interval: int = Form(3), voice_mode: str = Form("auto"), male_voice: str = Form("bn-BD-PradeepNeural"), female_voice: str = Form("bn-BD-NabanitaNeural")):
+async def create_job(script: str = Form(""), mode: str = Form("auto"), audio: Optional[UploadFile] = File(None), voice_clone_consent: bool = Form(False), caption_offset: float = Form(0.0), scene_interval: int = Form(3), voice_mode: str = Form("auto"), male_voice: str = Form("bn-BD-PradeepNeural"), female_voice: str = Form("bn-BD-NabanitaNeural"), voice_1_voice: str = Form(""), voice_2_voice: str = Form("")):
     script = script.strip()
     if mode not in ("auto", "audio", "clone"):
         raise HTTPException(400, "ভিডিও তৈরির পদ্ধতি সঠিক নয়।")
@@ -5507,6 +5527,11 @@ async def create_job(script: str = Form(""), mode: str = Form("auto"), audio: Op
         voice_info = VOICE_CATALOG.get(voice_id)
         if not voice_info or voice_info.get("gender") != gender:
             raise HTTPException(400, "নির্বাচিত পুরুষ বা নারী কণ্ঠের পরিচয় সঠিক নয়।")
+    if voice_mode == "dual":
+        voice_1_voice = voice_1_voice or male_voice
+        voice_2_voice = voice_2_voice or female_voice
+        if voice_1_voice not in VOICE_CATALOG or voice_2_voice not in VOICE_CATALOG:
+            raise HTTPException(400, "ডুয়েল ভয়েসের দুটি কণ্ঠ সঠিকভাবে নির্বাচন করুন।")
     if mode in ("audio", "clone") and audio is None:
         raise HTTPException(400, "অডিও ফাইল নির্বাচন করুন।")
     if mode == "clone":
@@ -5560,7 +5585,7 @@ async def create_job(script: str = Form(""), mode: str = Form("auto"), audio: Op
         raise HTTPException(400, "অডিও ফাইল পড়া বা সংরক্ষণ করা যায়নি। অন্য একটি ফাইল বেছে নিন।") from exc
     with LOCK:
         JOBS[job_id].update(status="queued", progress=0, message="অনুরোধ গ্রহণ করা হয়েছে")
-    threading.Thread(target=render, args=(job_id, script, mode, audio_path, caption_offset, scene_interval, voice_mode, male_voice, female_voice), daemon=True).start()
+    threading.Thread(target=render, args=(job_id, script, mode, audio_path, caption_offset, scene_interval, voice_mode, male_voice, female_voice, voice_1_voice or None, voice_2_voice or None), daemon=True).start()
     return {"id": job_id, "status": "queued", "status_url": f"/api/jobs/{job_id}", "download_url": f"/api/jobs/{job_id}/download"}
 
 
