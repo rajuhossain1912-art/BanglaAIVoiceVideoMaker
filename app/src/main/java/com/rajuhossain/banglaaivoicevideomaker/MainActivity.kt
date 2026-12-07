@@ -1194,7 +1194,7 @@ private fun SettingsScreen(
                     previewStatus = "সব কণ্ঠের নমুনা অ্যাপের নিজস্ব স্টোরেজে আগে থেকেই সংরক্ষিত আছে।"
                 }
             }
-            DisposableEffect(activePreview) {
+            DisposableEffect(Unit) {
                 onDispose { runCatching { activePreview?.release() } }
             }
             fun startVoicePreview(id: String, label: String) {
