@@ -33,6 +33,7 @@ class DualVoiceJobApiTests(unittest.TestCase):
                     video_app.create_job(
                         script="প্রথম বক্তা বলল। দ্বিতীয় বক্তা উত্তর দিল।",
                         mode="auto",
+                        audio=None,
                         voice_mode="dual",
                         male_voice="bn-BD-PradeepNeural",
                         female_voice="bn-BD-NabanitaNeural",
