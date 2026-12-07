@@ -5084,7 +5084,7 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
         segment_diagnostics.append({
             "index": index + 1,
             "characters": len(text),
-            "words": len(re.findall(r"\\S+", text)),
+            "words": len(re.findall(r"\S+", text)),
             "duration": round(segment_duration, 2),
             "transcript_preview": text[:240],
         })
