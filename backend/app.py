@@ -4986,6 +4986,13 @@ def _audio_preflight_failure_reason(audio_verification):
                 + f"{float(character_similarity) * 100:.1f}"
                 + " শতাংশ; শব্দের নির্ভুলতা নিশ্চিত নয়, তাই প্রকাশের আগে পর্যালোচনা আবশ্যক।"
             )
+        segment_diagnostics = audio_verification.get("segment_diagnostics")
+        if isinstance(segment_diagnostics, list) and segment_diagnostics:
+            segment_summary = "বাক্যভিত্তিক অডিও পরীক্ষা: " + "। ".join(
+                f"অংশ {int(item.get('index', 0))}: Whisper {int(item.get('characters', 0))} অক্ষর শনাক্ত করেছে"
+                for item in segment_diagnostics if isinstance(item, dict)
+            ) + "।"
+            diagnostics.append(segment_summary)
         diagnostic_text = (" " + " ".join(diagnostics)) if diagnostics else ""
         return (
             f"কণ্ঠের সঙ্গে মূল লেখার মিল মাত্র {percent}।{counts} "
@@ -5016,6 +5023,72 @@ def _audio_verification_from_transcription(script: str, transcription):
     result["provider"] = "Cloudflare Workers AI Whisper large-v3-turbo"
     result["source"] = "source_narration_audio_before_mux"
     return result
+
+
+def _transcribe_narration_segments(folder: Path, language_hint=None, max_segments: int = 8):
+    """Transcribe generated speech chunks independently to locate a truncated or unclear sentence."""
+    root = Path(folder)
+    parts = sorted(root.glob("speech-*.wav"))
+    if not parts or len(parts) > max_segments:
+        print(
+            f"NARRATION_SEGMENT_QC skipped=unsupported_part_count count={len(parts)} limit={max_segments}",
+            flush=True,
+        )
+        return None
+
+    transcripts = []
+    word_timestamps = []
+    segment_diagnostics = []
+    cursor = 0.0
+    total_words = 0
+    for index, part in enumerate(parts):
+        segment_duration = duration_of(part)
+        segment_folder = root / "segment-audio-qc" / f"segment-{index + 1:02d}"
+        details = transcribe_uploaded_audio(
+            part, segment_folder, return_details=True,
+            language_hint=language_hint, vad_filter=False,
+        )
+        text = re.sub(r"\s+", " ", str(details.get("text") or "")).strip()
+        if not text:
+            raise RuntimeError(f"বাক্যভিত্তিক অডিও {index + 1} থেকে কোনো প্রতিলিপি পাওয়া যায়নি।")
+        transcripts.append(text)
+        for item in details.get("word_timestamps") or []:
+            if not isinstance(item, dict):
+                continue
+            shifted = dict(item)
+            try:
+                shifted["start"] = round(float(item["start"]) + cursor, 4)
+                shifted["end"] = round(float(item["end"]) + cursor, 4)
+            except (KeyError, TypeError, ValueError):
+                continue
+            word_timestamps.append(shifted)
+        metadata = details.get("transcription_info")
+        if isinstance(metadata, list) and metadata and isinstance(metadata[0], dict):
+            total_words += int(metadata[0].get("word_count") or 0)
+        segment_diagnostics.append({
+            "index": index + 1,
+            "characters": len(text),
+            "duration": round(segment_duration, 2),
+        })
+        print(
+            f"NARRATION_SEGMENT_QC part={index + 1}/{len(parts)} "
+            f"transcript_chars={len(text)} duration={segment_duration:.2f}s",
+            flush=True,
+        )
+        cursor += segment_duration
+
+    return {
+        "text": " ".join(transcripts),
+        "word_timestamps": word_timestamps,
+        "transcription_info": {
+            "language": language_hint or None,
+            "language_probability": None,
+            "duration": round(cursor, 3),
+            "duration_after_vad": None,
+            "word_count": total_words or None,
+        },
+        "segment_diagnostics": segment_diagnostics,
+    }
 
 
 def _unresolved_final_scene_mismatches(scene_audit):
@@ -5302,6 +5375,62 @@ def render(job_id: str, script: str, mode: str, audio_path: Optional[Path], capt
                     "missing_tokens": None,
                     "extra_tokens": None,
                 }
+            # If whole-file Whisper still hears only a short prefix, inspect each
+            # generated sentence chunk independently. This localizes bad segments and
+            # can recover word timing without weakening the exact-match publication gate.
+            if (
+                preflight_audio_verification.get("status") in ("mismatch", "review_required")
+                and isinstance(preflight_audio_verification.get("similarity"), (int, float))
+                and float(preflight_audio_verification["similarity"]) < 0.78
+                and narration_transcription is not None
+            ):
+                try:
+                    with LOCK:
+                        JOBS[job_id]["progress"] = 29
+                        JOBS[job_id]["message"] = "প্রতিটি বাক্যের কণ্ঠ আলাদাভাবে যাচাই করা হচ্ছে"
+                    segment_transcription = _transcribe_narration_segments(
+                        folder, language_hint=language_hint
+                    )
+                    if segment_transcription:
+                        segment_verification = _audio_verification_from_transcription(
+                            script, segment_transcription
+                        )
+                        segment_verification["segment_diagnostics"] = segment_transcription.get(
+                            "segment_diagnostics", []
+                        )
+                        whole_score = preflight_audio_verification.get("similarity")
+                        segment_score = segment_verification.get("similarity")
+                        if (
+                            isinstance(segment_score, (int, float))
+                            and math.isfinite(float(segment_score))
+                            and (
+                                not isinstance(whole_score, (int, float))
+                                or float(segment_score) > float(whole_score)
+                            )
+                        ):
+                            preflight_audio_verification = segment_verification
+                            narration_transcription = segment_transcription
+                            print(
+                                "NARRATION_SEGMENT_QC selected=combined_segments "
+                                f"similarity={segment_score}",
+                                flush=True,
+                            )
+                        else:
+                            preflight_audio_verification["segment_diagnostics"] = (
+                                segment_transcription.get("segment_diagnostics", [])
+                            )
+                            print(
+                                "NARRATION_SEGMENT_QC selected=whole_file "
+                                f"whole_similarity={whole_score} "
+                                f"segment_similarity={segment_score}",
+                                flush=True,
+                            )
+                except Exception as segment_error:
+                    print(
+                        "NARRATION_SEGMENT_QC unavailable "
+                        f"error={type(segment_error).__name__}: {str(segment_error)[:140]}",
+                        flush=True,
+                    )
             preflight_failure = _audio_preflight_failure_reason(preflight_audio_verification)
             if preflight_failure:
                 with LOCK:
