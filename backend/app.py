@@ -2982,7 +2982,7 @@ def _distinct_scene_retry_prompt(base_prompt: Optional[str], scene_text: str):
 def _scene_mismatch_retry_prompt(narration: str, visual_prompt: Optional[str], rejected_description: str = ""):
     """Rebuild a rejected image prompt from narration first, never from planner output alone."""
     grounded_prompt = _english_visual_prompt(narration, visual_prompt)
-    rejected = re.sub(r"\\s+", " ", str(rejected_description or "")).strip()[:140]
+    rejected = re.sub(r"\s+", " ", str(rejected_description or "")).strip()[:140]
     instruction = (
         " Regenerate from the exact narrated subject and action above. "
         "The current narration is the source of truth; do not replace it with a neighboring scene. "
