@@ -4926,6 +4926,22 @@ def _audio_token_diagnostics_report(audio_verification):
             report += "। "
         if isinstance(word_count, int) and not isinstance(word_count, bool) and word_count >= 0:
             report += "Whisper-এর শব্দ গণনা " + str(word_count) + "। "
+    segment_qc = audio_verification.get("segment_qc")
+    if isinstance(segment_qc, dict):
+        status = str(segment_qc.get("status") or "")
+        if status == "completed":
+            parts = segment_qc.get("parts")
+            if isinstance(parts, list) and parts:
+                report += "বাক্যভিত্তিক অডিও পরীক্ষা: "
+                report += "। ".join(
+                    f"অংশ {int(item.get('index', 0))}: {int(item.get('words', 0))}টি শব্দ, "
+                    f"{int(item.get('characters', 0))} অক্ষর শনাক্ত; Whisper শুনেছে: "
+                    f"{str(item.get('transcript_preview') or '')[:240]}"
+                    for item in parts if isinstance(item, dict)
+                ) + "। "
+        elif status in ("failed", "skipped"):
+            detail = str(segment_qc.get("detail") or "").strip()
+            report += "বাক্যভিত্তিক অডিও পরীক্ষা সম্পন্ন হয়নি: " + (detail[:240] or status) + "। "
     return report
 
 def _audio_preflight_failure_reason(audio_verification):
@@ -5068,7 +5084,9 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
         segment_diagnostics.append({
             "index": index + 1,
             "characters": len(text),
+            "words": len(re.findall(r"\\S+", text)),
             "duration": round(segment_duration, 2),
+            "transcript_preview": text[:240],
         })
         print(
             f"NARRATION_SEGMENT_QC part={index + 1}/{len(parts)} "
@@ -5378,6 +5396,7 @@ def render(job_id: str, script: str, mode: str, audio_path: Optional[Path], capt
             # If whole-file Whisper still hears only a short prefix, inspect each
             # generated sentence chunk independently. This localizes bad segments and
             # can recover word timing without weakening the exact-match publication gate.
+            segment_qc_report = {"status": "not_run"}
             if (
                 preflight_audio_verification.get("status") in ("mismatch", "review_required")
                 and isinstance(preflight_audio_verification.get("similarity"), (int, float))
@@ -5392,6 +5411,10 @@ def render(job_id: str, script: str, mode: str, audio_path: Optional[Path], capt
                         folder, language_hint=language_hint
                     )
                     if segment_transcription:
+                        segment_qc_report = {
+                            "status": "completed",
+                            "parts": segment_transcription.get("segment_diagnostics", []),
+                        }
                         segment_verification = _audio_verification_from_transcription(
                             script, segment_transcription
                         )
@@ -5425,7 +5448,16 @@ def render(job_id: str, script: str, mode: str, audio_path: Optional[Path], capt
                                 f"segment_similarity={segment_score}",
                                 flush=True,
                             )
+                    else:
+                        segment_qc_report = {
+                            "status": "skipped",
+                            "detail": "বাক্যভিত্তিক অডিও ফাইল পাওয়া যায়নি অথবা অংশের সংখ্যা সীমার বাইরে।",
+                        }
                 except Exception as segment_error:
+                    segment_qc_report = {
+                        "status": "failed",
+                        "detail": f"{type(segment_error).__name__}: {str(segment_error)[:180]}",
+                    }
                     print(
                         "NARRATION_SEGMENT_QC unavailable "
                         f"error={type(segment_error).__name__}: {str(segment_error)[:140]}",
@@ -5517,6 +5549,8 @@ def render(job_id: str, script: str, mode: str, audio_path: Optional[Path], capt
                     audio_verification = _audio_verification_from_transcription(
                         script, narration_transcription
                     )
+                    if isinstance(segment_qc_report, dict) and segment_qc_report.get("status") != "not_run":
+                        audio_verification["segment_qc"] = segment_qc_report
                     audio_verification["reason"] = (
                         "সাবটাইটেলের শব্দ-সময় ও কণ্ঠ যাচাইয়ের জন্য একই মূল কথার অডিও একবার প্রতিলিপি করা হয়েছে। "
                         "ভিডিওতে এই অডিও ট্র্যাক যুক্ত হয়েছে।"
