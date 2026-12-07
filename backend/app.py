@@ -4986,6 +4986,13 @@ def _audio_preflight_failure_reason(audio_verification):
                 + f"{float(character_similarity) * 100:.1f}"
                 + " শতাংশ; শব্দের নির্ভুলতা নিশ্চিত নয়, তাই প্রকাশের আগে পর্যালোচনা আবশ্যক।"
             )
+        segment_diagnostics = audio_verification.get("segment_diagnostics")
+        if isinstance(segment_diagnostics, list) and segment_diagnostics:
+            segment_summary = "বাক্যভিত্তিক অডিও পরীক্ষা: " + "। ".join(
+                f"অংশ {int(item.get('index', 0))}: Whisper {int(item.get('characters', 0))} অক্ষর শনাক্ত করেছে"
+                for item in segment_diagnostics if isinstance(item, dict)
+            ) + "।"
+            diagnostics.append(segment_summary)
         diagnostic_text = (" " + " ".join(diagnostics)) if diagnostics else ""
         return (
             f"কণ্ঠের সঙ্গে মূল লেখার মিল মাত্র {percent}।{counts} "
