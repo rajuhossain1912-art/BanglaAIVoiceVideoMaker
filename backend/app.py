@@ -381,27 +381,35 @@ def _voice_for_slot_language(selected_voice: str, language: str) -> str:
 
 
 def _split_dual_voice_units(script: str):
-    """Return speech text and speaker-context text, preserving line-based dialogue turns."""
+    """Split dialogue labels at line starts and clear sentence boundaries."""
     source = str(script or "").replace("\r\n", "\n").replace("\r", "\n")
     units = []
-    # Newlines mark possible dialogue turns; punctuation splits long turns into sentences.
+    label_pattern = re.compile(
+        r"(^|(?<=[.!?।！？؟])\s+)"
+        r"([\w\u0980-\u09FF][\w\u0980-\u09FF .'-]{0,29})\s*:\s*"
+    )
     for line in source.split("\n"):
         line = line.strip()
         if not line:
             continue
-        label = None
-        match = re.match(
-            r"^([\w\u0980-\u09FF][\w\u0980-\u09FF .'-]{0,29})\s*:\s*(.+)$",
-            line,
-        )
-        if match:
-            label, line = match.group(1).strip(), match.group(2).strip()
+        labels = list(label_pattern.finditer(line))
+        if labels:
+            # A later name is treated as a new speaker only after sentence-ending
+            # punctuation. This avoids mistaking ordinary colons or mid-sentence
+            # words for speaker labels.
+            for index, match in enumerate(labels):
+                end = labels[index + 1].start() if index + 1 < len(labels) else len(line)
+                label = match.group(2).strip()
+                speech = line[match.end():end].strip()
+                for sentence in re.split(r"(?<=[.!?।！？؟])\s+", speech):
+                    spoken = sentence.strip()
+                    if spoken:
+                        units.append((spoken, label + ": " + spoken))
+            continue
         for sentence in re.split(r"(?<=[.!?।！？؟])\s+", line):
             speech = sentence.strip()
-            if not speech:
-                continue
-            context = (label + ": " if label else "") + speech
-            units.append((speech, context))
+            if speech:
+                units.append((speech, speech))
     return units
 
 
