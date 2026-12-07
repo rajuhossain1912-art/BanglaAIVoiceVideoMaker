@@ -999,46 +999,62 @@ private fun VoiceChoiceRow(
     }
 }
 
+private suspend fun getOrDownloadVoicePreviewFile(
+    context: Context,
+    baseUrl: String,
+    voiceId: String
+): File = withContext(Dispatchers.IO) {
+    require(voiceId.matches(Regex("[A-Za-z0-9-]{3,80}"))) { "ভয়েসের পরিচয় সঠিক নয়।" }
+    val directory = File(context.filesDir, "voice_previews").apply { mkdirs() }
+    val target = File(directory, "$voiceId.mp3")
+    if (target.exists() && target.length() > 100L) return@withContext target
+
+    val temporary = File(directory, "$voiceId.mp3.part")
+    temporary.delete()
+    val encodedVoice = java.net.URLEncoder.encode(voiceId, "UTF-8")
+    val connection = (URL("$baseUrl/api/voice-preview?voice=$encodedVoice").openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        connectTimeout = 20_000
+        readTimeout = 35_000
+        setRequestProperty("Accept", "audio/mpeg")
+        instanceFollowRedirects = true
+    }
+    try {
+        val code = connection.responseCode
+        if (code != HttpURLConnection.HTTP_OK) {
+            val detail = runCatching {
+                (connection.errorStream ?: connection.inputStream).bufferedReader().use { it.readText().take(240) }
+            }.getOrDefault("")
+            throw IllegalStateException("সার্ভার HTTP $code: $detail")
+        }
+        val contentType = connection.contentType.orEmpty().lowercase(Locale.ROOT)
+        if (!contentType.contains("audio") && !contentType.contains("octet-stream")) {
+            throw IllegalStateException("সার্ভার অডিও পাঠায়নি: $contentType")
+        }
+        connection.inputStream.use { input -> temporary.outputStream().use { output -> input.copyTo(output) } }
+        if (temporary.length() < 100L) throw IllegalStateException("সার্ভার থেকে খালি অডিও এসেছে।")
+        if (target.exists()) target.delete()
+        if (!temporary.renameTo(target)) {
+            temporary.copyTo(target, overwrite = true)
+            temporary.delete()
+        }
+        target
+    } catch (error: Exception) {
+        temporary.delete()
+        throw error
+    } finally {
+        connection.disconnect()
+    }
+}
+
 private suspend fun playVoicePreview(
     context: Context,
     baseUrl: String,
     voiceId: String,
     onStatus: (String) -> Unit
 ): MediaPlayer {
-    onStatus("সার্ভার থেকে কণ্ঠের নমুনা আনা হচ্ছে।")
-    val audioFile = withContext(Dispatchers.IO) {
-        val encodedVoice = java.net.URLEncoder.encode(voiceId, "UTF-8")
-        val connection = (URL("$baseUrl/api/voice-preview?voice=$encodedVoice").openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 20_000
-            readTimeout = 35_000
-            setRequestProperty("Accept", "audio/mpeg")
-            instanceFollowRedirects = true
-        }
-        try {
-            val code = connection.responseCode
-            if (code != HttpURLConnection.HTTP_OK) {
-                val detail = runCatching {
-                    (connection.errorStream ?: connection.inputStream).bufferedReader().use { it.readText().take(240) }
-                }.getOrDefault("")
-                throw IllegalStateException("সার্ভার HTTP $code: $detail")
-            }
-            val contentType = connection.contentType.orEmpty().lowercase(Locale.ROOT)
-            if (!contentType.contains("audio") && !contentType.contains("octet-stream")) {
-                val detail = runCatching { connection.inputStream.bufferedReader().use { it.readText().take(180) } }.getOrDefault("")
-                throw IllegalStateException("সার্ভার অডিও পাঠায়নি: $contentType $detail")
-            }
-            val target = File.createTempFile("voice-preview-", ".mp3", context.cacheDir)
-            connection.inputStream.use { input -> target.outputStream().use { output -> input.copyTo(output) } }
-            if (target.length() < 100L) {
-                target.delete()
-                throw IllegalStateException("সার্ভার থেকে খালি অডিও এসেছে।")
-            }
-            target
-        } finally {
-            connection.disconnect()
-        }
-    }
+    onStatus("অ্যাপের নিজস্ব স্টোরেজে থাকা কণ্ঠের নমুনা প্রস্তুত হচ্ছে।")
+    val audioFile = getOrDownloadVoicePreviewFile(context, baseUrl, voiceId)
     val player = MediaPlayer()
     try {
         player.setAudioAttributes(
@@ -1055,12 +1071,10 @@ private suspend fun playVoicePreview(
         player.setOnCompletionListener {
             onStatus("নমুনা শোনা শেষ হয়েছে।")
             it.release()
-            audioFile.delete()
         }
         player.setOnErrorListener { mediaPlayer, what, extra ->
             onStatus("অডিও চালাতে সমস্যা হয়েছে (কোড $what/$extra)।")
             mediaPlayer.release()
-            audioFile.delete()
             true
         }
         player.prepareAsync()
@@ -1068,7 +1082,6 @@ private suspend fun playVoicePreview(
         return player
     } catch (error: Exception) {
         runCatching { player.release() }
-        audioFile.delete()
         throw IllegalStateException("অডিও প্লেয়ার চালু হয়নি: ${error.message ?: "অজানা ত্রুটি"}", error)
     }
 }
@@ -1145,6 +1158,42 @@ private fun SettingsScreen(
             var previewStatus by remember { mutableStateOf("কণ্ঠের নমুনা শুনতে শুনুন বোতাম চাপুন।") }
             var activePreview by remember { mutableStateOf<MediaPlayer?>(null) }
             var previewLoading by remember { mutableStateOf(false) }
+            var voicePackDownloading by remember { mutableStateOf(false) }
+            var voicePackReady by remember { mutableStateOf(false) }
+            val allPreviewVoices = remember {
+                listOf(
+                    "bn-BD-PradeepNeural", "bn-IN-BashkarNeural",
+                    "bn-BD-NabanitaNeural", "bn-IN-TanishaaNeural",
+                    "en-US-GuyNeural", "en-US-JennyNeural"
+                )
+            }
+            suspend fun downloadAllVoicePreviews() {
+                if (voicePackDownloading || voicePackReady) return
+                voicePackDownloading = true
+                try {
+                    allPreviewVoices.forEachIndexed { index, id ->
+                        previewStatus = "সব কণ্ঠের নমুনা সংরক্ষণ হচ্ছে: ${index + 1}/${allPreviewVoices.size}"
+                        accessibilityView.announceForAccessibility(previewStatus)
+                        getOrDownloadVoicePreviewFile(context, BuildConfig.API_BASE_URL.trim().trimEnd('/'), id)
+                    }
+                    voicePackReady = true
+                    previewStatus = "সব ${allPreviewVoices.size}টি কণ্ঠের নমুনা অ্যাপের নিজস্ব স্টোরেজে সংরক্ষিত হয়েছে। এখন ইন্টারনেট ছাড়াও নমুনা শোনা যাবে।"
+                    accessibilityView.announceForAccessibility(previewStatus)
+                } catch (error: Exception) {
+                    previewStatus = "কণ্ঠের নমুনা সংরক্ষণ সম্পূর্ণ হয়নি: ${error.message ?: "অজানা সমস্যা"}"
+                    accessibilityView.announceForAccessibility(previewStatus)
+                } finally {
+                    voicePackDownloading = false
+                }
+            }
+            LaunchedEffect(Unit) {
+                val directory = File(context.filesDir, "voice_previews")
+                voicePackReady = allPreviewVoices.all { File(directory, "$it.mp3").let { file -> file.exists() && file.length() > 100L } }
+                if (!voicePackReady) downloadAllVoicePreviews()
+                else {
+                    previewStatus = "সব কণ্ঠের নমুনা অ্যাপের নিজস্ব স্টোরেজে আগে থেকেই সংরক্ষিত আছে।"
+                }
+            }
             DisposableEffect(activePreview) {
                 onDispose { runCatching { activePreview?.release() } }
             }
@@ -1171,6 +1220,12 @@ private fun SettingsScreen(
             }
             Text("ভিডিওর কণ্ঠের ধরন")
             Text("দুটি কণ্ঠ আলাদাভাবে বেছে নিন—একই ধরনের দুটি পুরুষ বা দুটি নারী কণ্ঠও নেওয়া যাবে। ডুয়েল চালু করলে AI কথার পালাবদল বুঝে কণ্ঠ বসাবে; একক বর্ণনায় প্রথম কণ্ঠ থাকবে।", style = MaterialTheme.typography.bodySmall)
+            Text("প্রথমবার এই অংশ খুললে বাংলা ও ইংরেজি মিলিয়ে ৬টি কণ্ঠের নমুনা একবারে অ্যাপের নিজস্ব স্টোরেজে সংরক্ষণ হবে। এগুলো ফোনের Downloads ফোল্ডারে যাবে না।", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(
+                onClick = { previewScope.launch { downloadAllVoicePreviews() } },
+                enabled = !voicePackDownloading && !voicePackReady,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (voicePackDownloading) "সব নমুনা সংরক্ষণ হচ্ছে…" else if (voicePackReady) "সব কণ্ঠের নমুনা সংরক্ষিত" else "সব কণ্ঠের নমুনা একবারে সংরক্ষণ") }
             listOf("auto" to "লেখার ধরন অনুযায়ী স্বয়ংক্রিয়", "single_male" to "শুধু পুরুষ কণ্ঠ", "single_female" to "শুধু নারী কণ্ঠ", "dual" to "ডুয়েল ভয়েস — নির্বাচিত দুটি কণ্ঠ").forEach { (value, label) ->
                 Row(Modifier.fillMaxWidth().selectable(selected = voiceMode == value, role = Role.RadioButton, onClick = { onVoiceModeChange(value) }).padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(selected = voiceMode == value, onClick = null)
