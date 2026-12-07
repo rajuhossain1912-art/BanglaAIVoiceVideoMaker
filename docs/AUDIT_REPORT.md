@@ -4786,6 +4786,16 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 22. Post Checkout source: success
   - Step 23. Complete job: success
 
+
+### Source update — 2026-12-07T19:02:27.588Z
+- Branch: `main`
+- Push range: `669083c9b6518c19954139c730a5c2399306db50` → `247e2c3d8d478446c717643de023fac3501353b4`
+- Pushed by: rajuhossain1912-art
+- Commit: [247e2c3d8d47](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/247e2c3d8d478446c717643de023fac3501353b4) — Fix voice preview player lifecycle disposal (#108)
+- Changed files:
+  - `app/src/main/java/com/rajuhossain/banglaaivoicevideomaker/MainActivity.kt`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
