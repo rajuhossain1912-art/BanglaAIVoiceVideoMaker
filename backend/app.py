@@ -285,12 +285,35 @@ def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 7
                         rate=style.get("rate", "+0%"),
                         pitch=style.get("pitch", "+0Hz"),
                     )
-                    await asyncio.wait_for(
-                        communicate.save(str(mp3_part)),
-                        timeout=min(18.0, remaining),
-                    )
+                    stream_stats = {"audio_bytes": 0, "word_boundaries": 0, "last_word_end_ms": 0}
+                    if callable(getattr(communicate, "stream", None)):
+                        async def collect_stream():
+                            audio_data = bytearray()
+                            async for message in communicate.stream():
+                                if message.get("type") == "audio":
+                                    audio_data.extend(message.get("data") or b"")
+                                elif message.get("type") == "WordBoundary":
+                                    stream_stats["word_boundaries"] += 1
+                                    stream_stats["last_word_end_ms"] = int(
+                                        (message.get("offset", 0) + message.get("duration", 0)) / 10_000
+                                    )
+                            if not audio_data:
+                                raise RuntimeError("Edge TTS stream returned no audio frames")
+                            mp3_part.write_bytes(audio_data)
+                            stream_stats["audio_bytes"] = len(audio_data)
+                        await asyncio.wait_for(
+                            collect_stream(),
+                            timeout=min(18.0, remaining),
+                        )
+                    else:
+                        await asyncio.wait_for(
+                            communicate.save(str(mp3_part)),
+                            timeout=min(18.0, remaining),
+                        )
+                        stream_stats["audio_bytes"] = mp3_part.stat().st_size if mp3_part.exists() else 0
+                    return stream_stats
 
-                asyncio.run(save_with_timeout())
+                stream_stats = asyncio.run(save_with_timeout())
                 if not mp3_part.exists() or mp3_part.stat().st_size < 100:
                     raise RuntimeError("Edge TTS returned an empty MP3 file")
                 run(
@@ -302,6 +325,16 @@ def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 7
                 )
                 if not wav_part.exists() or wav_part.stat().st_size < 100:
                     raise RuntimeError("Edge TTS audio conversion returned an empty WAV file")
+                segment_duration = duration_of(wav_part)
+                expected_words = len(re.findall(r"\\S+", text))
+                print(
+                    "VOICE_SEGMENT "
+                    + f"index={index + 1} language={language} chars={len(text)} "
+                    + f"expected_words={expected_words} word_boundaries={stream_stats['word_boundaries']} "
+                    + f"last_word_end_ms={stream_stats['last_word_end_ms']} "
+                    + f"audio_bytes={stream_stats['audio_bytes']} duration={segment_duration:.2f}s",
+                    flush=True,
+                )
                 audio_parts.append(wav_part)
                 selected_voices.append(voice)
                 selected_styles.append(style.get("style", "natural"))
