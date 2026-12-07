@@ -613,9 +613,32 @@ def synthesize_mixed_speech(
         return _combine_speech_parts(audio_parts, folder)
     if voice_mode != "auto":
         gender = "male" if voice_mode == "single_male" else "female"
-        selected_chunks = [(language, text, _voice_for_language(gender, language, male_voice, female_voice)) for language, text in chunks]
-        audio_parts = _synthesize_edge_tts_chunks(selected_chunks, folder, timeout_seconds=75.0, exact_voice=True)
-        print(f"VOICE_SELECTION mode={voice_mode} selected_gender={gender}", flush=True)
+        # Synthesize each complete sentence independently. Sending a whole
+        # Bengali paragraph in one Edge request can produce an MP3 whose tail
+        # is missing even though the provider reports success. Sentence-sized
+        # requests preserve order and make truncation much easier to detect.
+        selected_chunks = []
+        sentence_units = _split_dual_voice_units(script)
+        for sentence, _context in sentence_units:
+            for language, piece in _language_chunks_for_sentence(sentence):
+                selected_chunks.append((
+                    language,
+                    piece,
+                    _voice_for_language(gender, language, male_voice, female_voice),
+                ))
+        if not selected_chunks:
+            selected_chunks = [
+                (language, text, _voice_for_language(gender, language, male_voice, female_voice))
+                for language, text in chunks
+            ]
+        audio_parts = _synthesize_edge_tts_chunks(
+            selected_chunks, folder, timeout_seconds=150.0, exact_voice=True
+        )
+        print(
+            f"VOICE_SELECTION mode={voice_mode} selected_gender={gender} "
+            f"segments={len(selected_chunks)} script_chars={len(script)}",
+            flush=True,
+        )
         return _combine_speech_parts(audio_parts, folder)
 
     try:
