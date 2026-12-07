@@ -4958,6 +4958,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-07T22:42:53.822Z
+- Branch: `main`
+- Push range: `4cfe652ff28ad10ad61029cf4463ded5cd68cb6d` → `bf5aa199156e28782a60eabd3f6fbb98d92fb6d8`
+- Pushed by: rajuhossain1912-art
+- Commit: [bf5aa199156e](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/bf5aa199156e28782a60eabd3f6fbb98d92fb6d8) — Handle Bengali Whisper spelling noise without weakening publication gate (#111)
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_audio_preflight.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
