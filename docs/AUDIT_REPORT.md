@@ -5028,6 +5028,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-07T22:51:09.499Z
+- Branch: `main`
+- Push range: `bf5aa199156e28782a60eabd3f6fbb98d92fb6d8` → `4b9ae9498fb8475c56518023cce312f6d2107169`
+- Pushed by: rajuhossain1912-art
+- Commit: [4b9ae9498fb8](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/4b9ae9498fb8475c56518023cce312f6d2107169) — Prevent Bengali narration truncation with sentence-level TTS (#112)
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_auto_tts_fallback.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
