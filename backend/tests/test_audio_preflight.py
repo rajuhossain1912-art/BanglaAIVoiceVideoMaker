@@ -33,6 +33,49 @@ class AudioPreflightTests(unittest.TestCase):
         })
         self.assertIsInstance(reason, str)
 
+    def test_bengali_asr_spelling_noise_allows_diagnostic_render_only(self):
+        script = (
+            "জীবনে সফল হতে হলে কখনো হাল ছেড়ে দেওয়া যাবে না। "
+            "পথ যত কঠিনই হোক, নিজের ওপর বিশ্বাস রাখতে হবে। "
+            "মনে রাখবেন, আজকের ছোট্ট প্রচেষ্টাই একদিন বড় সাফল্যের দরজা খুলে দিতে পারে। "
+            "তাই অন্যের সঙ্গে নয়, প্রতিদিন নিজের সঙ্গে প্রতিযোগিতা করুন। "
+            "ধৈর্য ধরে এগিয়ে চলুন, আপনার সাফল্য একদিন আসবেই।"
+        )
+        transcript = (
+            "জিবনে সফল হতে হলে কখন হাল ছেরে দে঵া জাবেনা। পত যত কটিনি হক "
+            "নিজে রোপর বিশাস রাক্তে হবে। মনে রাকবেন আজকের ছট্ট প্রচ সাফলের "
+            "দর্জা খুলে দিতে পারে তাই অন্নে সংগে নায় প্রতি দিন নিজে সংগে "
+            "প্রতি যগিতা করুন ধুই জোরে ধরে এগিে চলুন আপনা স আফো লো এক দি নারাশে।"
+        )
+        verification = video_app._compare_script_transcript(script, transcript)
+        self.assertEqual(verification["status"], "review_required")
+        self.assertGreaterEqual(verification["character_similarity"], 0.75)
+        self.assertIsNone(video_app._audio_preflight_failure_reason(verification))
+
+    def test_character_similarity_never_authorizes_publication(self):
+        decision = video_app._publication_gate_decision(
+            image_count=1,
+            semantic_review={"reviewed": 1, "unavailable": 0},
+            audio_verification={
+                "status": "review_required",
+                "similarity": 0.30,
+                "character_similarity": 0.80,
+                "missing_tokens": 33,
+                "extra_tokens": 36,
+            },
+            caption_alignment={
+                "status": "asr_word_timestamps",
+                "matched_word_timestamps": 5,
+                "script_word_count": 5,
+                "timing_integrity_passed": True,
+            },
+            subtitle_ocr={"status": "passed"},
+            scene_audit=[{"final_visual_status": "matched"}],
+            technical_ok=True,
+        )
+        self.assertFalse(decision["share_allowed"])
+        self.assertEqual(decision["publication_status"], "blocked")
+
     def test_unavailable_transcription_allows_diagnostic_render(self):
         reason = video_app._audio_preflight_failure_reason({
             "status": "unavailable",
