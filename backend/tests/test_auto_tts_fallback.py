@@ -141,6 +141,41 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
         self.assertEqual(video_app._voice_for_language("female", "bn", "bn-BD-PradeepNeural", "bn-IN-TanishaaNeural"), "bn-IN-TanishaaNeural")
         self.assertEqual(video_app._voice_for_language("female", "en", "bn-BD-PradeepNeural", "bn-IN-TanishaaNeural"), "en-US-JennyNeural")
 
+    def test_selected_single_voice_synthesizes_each_bengali_sentence_separately(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            folder = Path(temp_dir)
+            selected = []
+
+            class FakeCommunicate:
+                def __init__(self, text, voice, **kwargs):
+                    selected.append((text, voice))
+
+                async def save(self, path):
+                    Path(path).write_bytes(b"edge-generated-mp3" * 20)
+
+            def fake_run(command, timeout=240):
+                if command[0] == "ffmpeg":
+                    Path(command[-1]).write_bytes(b"normalized-edge-wav" * 20)
+                else:
+                    raise AssertionError("Unexpected media command")
+                return b""
+
+            script = "প্রথম বাক্যটি সম্পূর্ণ। দ্বিতীয় বাক্যটিও সম্পূর্ণ। তৃতীয় বাক্য শেষ।"
+            with (
+                patch.dict("sys.modules", {"edge_tts": SimpleNamespace(Communicate=FakeCommunicate)}),
+                patch.object(video_app, "run", side_effect=fake_run),
+            ):
+                output = video_app.synthesize_mixed_speech(
+                    script, folder, voice_mode="single_male"
+                )
+
+            self.assertTrue(output.exists())
+            self.assertEqual(
+                [text for text, _voice in selected],
+                ["প্রথম বাক্যটি সম্পূর্ণ।", "দ্বিতীয় বাক্যটিও সম্পূর্ণ।", "তৃতীয় বাক্য শেষ।"],
+            )
+            self.assertTrue(all(voice == "bn-BD-PradeepNeural" for _text, voice in selected))
+
     def test_selected_voice_mode_never_silently_switches_gender(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             folder = Path(temp_dir)
