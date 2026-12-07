@@ -5110,6 +5110,53 @@ def render(job_id: str, script: str, mode: str, audio_path: Optional[Path], capt
                 preflight_audio_verification = _audio_verification_from_transcription(
                     script, narration_transcription
                 )
+                # A second Whisper pass with VAD enabled can recover Bengali
+                # word boundaries that a non-VAD pass misses. It is attempted
+                # only when the first pass is inconclusive or mismatched; the
+                # best transcript score is retained, and strict publication
+                # checks still require an exact token match.
+                if preflight_audio_verification.get("status") in ("mismatch", "review_required"):
+                    try:
+                        with LOCK:
+                            JOBS[job_id]["progress"] = 28
+                            JOBS[job_id]["message"] = "বাংলা কণ্ঠের শব্দ আরেকবার যাচাই করা হচ্ছে"
+                        retry_transcription = transcribe_uploaded_audio(
+                            audio_path, folder / "narration-audio-qc-vad-retry",
+                            return_details=True, language_hint=language_hint, vad_filter=True
+                        )
+                        retry_verification = _audio_verification_from_transcription(
+                            script, retry_transcription
+                        )
+                        first_score = preflight_audio_verification.get("similarity")
+                        retry_score = retry_verification.get("similarity")
+                        if (
+                            isinstance(retry_score, (int, float))
+                            and math.isfinite(float(retry_score))
+                            and (
+                                not isinstance(first_score, (int, float))
+                                or float(retry_score) > float(first_score)
+                            )
+                        ):
+                            preflight_audio_verification = retry_verification
+                            narration_transcription = retry_transcription
+                            print(
+                                "NARRATION_TRANSCRIPTION retry=vad_selected "
+                                f"similarity={retry_score} "
+                                f"characters={len(retry_transcription.get('text') or '')}",
+                                flush=True,
+                            )
+                        else:
+                            print(
+                                "NARRATION_TRANSCRIPTION retry=vad_not_better "
+                                f"similarity={retry_score}",
+                                flush=True,
+                            )
+                    except Exception as retry_error:
+                        print(
+                            "NARRATION_TRANSCRIPTION retry=vad_unavailable "
+                            f"error={type(retry_error).__name__}: {str(retry_error)[:140]}",
+                            flush=True,
+                        )
             else:
                 preflight_audio_verification = {
                     "status": "unavailable",
