@@ -9,6 +9,40 @@ from backend.voice_intelligence import analyze_speech_style
 
 
 class AutomaticVoiceFallbackTests(unittest.TestCase):
+    def test_expected_tts_word_count_counts_bengali_words(self):
+        self.assertEqual(
+            video_app._expected_tts_word_count("জীবনে সফল হতে হলে কখনো হাল ছাড়া যাবে না।"),
+            9,
+        )
+
+    def test_combined_audio_logs_segment_and_output_duration(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            folder = Path(temp_dir)
+            first = folder / "first.wav"
+            second = folder / "second.wav"
+            first.write_bytes(b"first")
+            second.write_bytes(b"second")
+            output = folder / "voice.wav"
+
+            def fake_run(command, timeout=240):
+                Path(command[-1]).write_bytes(b"combined")
+                return b""
+
+            with (
+                patch.object(video_app, "duration_of", side_effect=[3.0, 4.0, 7.0]),
+                patch.object(video_app, "run", side_effect=fake_run),
+                patch("builtins.print") as printed,
+            ):
+                result = video_app._combine_speech_parts([first, second], folder)
+
+            self.assertEqual(result, output)
+            self.assertTrue(output.exists())
+            diagnostic = " ".join(str(call.args[0]) for call in printed.call_args_list)
+            self.assertIn("VOICE_COMBINE", diagnostic)
+            self.assertIn("parts=2", diagnostic)
+            self.assertIn("segment_total=7.00s", diagnostic)
+            self.assertIn("combined_duration=7.00s", diagnostic)
+
     def test_edge_voice_order_prioritizes_bangladeshi_bengali(self):
         self.assertEqual(
             video_app._edge_tts_voice_candidates("bn"),
