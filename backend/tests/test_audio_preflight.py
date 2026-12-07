@@ -97,9 +97,9 @@ class AudioPreflightTests(unittest.TestCase):
                     "transcription_info": [{"word_count": 2}],
                 },
             ]
-            with patch.object(video_app, "duration_of", side_effect=[2.0, 3.0]), \\
-                 patch.object(video_app, "transcribe_uploaded_audio", side_effect=responses) as transcribe:
-                result = video_app._transcribe_narration_segments(root, language_hint="bn")
+            with patch.object(video_app, "duration_of", side_effect=[2.0, 3.0]):
+                with patch.object(video_app, "transcribe_uploaded_audio", side_effect=responses) as transcribe:
+                    result = video_app._transcribe_narration_segments(root, language_hint="bn")
 
         self.assertEqual(result["text"], "প্রথম বাক্য দ্বিতীয় বাক্য")
         self.assertEqual(result["word_timestamps"][1]["start"], 2.2)
