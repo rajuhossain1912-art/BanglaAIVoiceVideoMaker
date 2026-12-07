@@ -5018,6 +5018,72 @@ def _audio_verification_from_transcription(script: str, transcription):
     return result
 
 
+def _transcribe_narration_segments(folder: Path, language_hint=None, max_segments: int = 8):
+    """Transcribe generated speech chunks independently to locate a truncated or unclear sentence."""
+    root = Path(folder)
+    parts = sorted(root.glob("speech-*.wav"))
+    if not parts or len(parts) > max_segments:
+        print(
+            f"NARRATION_SEGMENT_QC skipped=unsupported_part_count count={len(parts)} limit={max_segments}",
+            flush=True,
+        )
+        return None
+
+    transcripts = []
+    word_timestamps = []
+    segment_diagnostics = []
+    cursor = 0.0
+    total_words = 0
+    for index, part in enumerate(parts):
+        segment_duration = duration_of(part)
+        segment_folder = root / "segment-audio-qc" / f"segment-{index + 1:02d}"
+        details = transcribe_uploaded_audio(
+            part, segment_folder, return_details=True,
+            language_hint=language_hint, vad_filter=False,
+        )
+        text = re.sub(r"\\s+", " ", str(details.get("text") or "")).strip()
+        if not text:
+            raise RuntimeError(f"বাক্যভিত্তিক অডিও {index + 1} থেকে কোনো প্রতিলিপি পাওয়া যায়নি।")
+        transcripts.append(text)
+        for item in details.get("word_timestamps") or []:
+            if not isinstance(item, dict):
+                continue
+            shifted = dict(item)
+            try:
+                shifted["start"] = round(float(item["start"]) + cursor, 4)
+                shifted["end"] = round(float(item["end"]) + cursor, 4)
+            except (KeyError, TypeError, ValueError):
+                continue
+            word_timestamps.append(shifted)
+        metadata = details.get("transcription_info")
+        if isinstance(metadata, list) and metadata and isinstance(metadata[0], dict):
+            total_words += int(metadata[0].get("word_count") or 0)
+        segment_diagnostics.append({
+            "index": index + 1,
+            "characters": len(text),
+            "duration": round(segment_duration, 2),
+        })
+        print(
+            f"NARRATION_SEGMENT_QC part={index + 1}/{len(parts)} "
+            f"transcript_chars={len(text)} duration={segment_duration:.2f}s",
+            flush=True,
+        )
+        cursor += segment_duration
+
+    return {
+        "text": " ".join(transcripts),
+        "word_timestamps": word_timestamps,
+        "transcription_info": {
+            "language": language_hint or None,
+            "language_probability": None,
+            "duration": round(cursor, 3),
+            "duration_after_vad": None,
+            "word_count": total_words or None,
+        },
+        "segment_diagnostics": segment_diagnostics,
+    }
+
+
 def _unresolved_final_scene_mismatches(scene_audit):
     """Count only mismatches in the final selected images, not recovered first attempts."""
     if not isinstance(scene_audit, list):
