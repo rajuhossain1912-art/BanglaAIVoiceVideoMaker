@@ -254,6 +254,11 @@ def _edge_tts_voice_candidates(language: str):
     return ["en-US-GuyNeural", "en-US-JennyNeural"]
 
 
+def _expected_tts_word_count(text: str) -> int:
+    """Count whitespace-delimited words for safe, content-free TTS diagnostics."""
+    return len(re.findall(r"\S+", str(text or "")))
+
+
 def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 75.0, exact_voice: bool = False):
     """Synthesize with language- and text-aware neural voices plus gentle prosody."""
     import asyncio
@@ -331,7 +336,7 @@ def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 7
                     # Duration telemetry must never turn a valid TTS response
                     # into a failed job; the independent audio QC remains strict.
                     segment_duration = 0.0
-                expected_words = len(re.findall(r"\S+", text))
+                expected_words = _expected_tts_word_count(text)
                 print(
                     "VOICE_SEGMENT "
                     + f"index={index + 1} language={language} chars={len(text)} "
