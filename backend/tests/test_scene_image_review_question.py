@@ -30,6 +30,20 @@ class SceneImageReviewQuestionTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(reason, "planned_visual_prompt_has_no_supported_action_anchor")
 
+    def test_rejects_same_action_with_wrong_scene_object(self):
+        planned = "A determined young man walking along a rural village path at sunrise"
+        visible = "A stick figure walking up a set of stairs against a green background"
+        ok, reason = video_app._scene_description_supports_visual_prompt(planned, visible)
+        self.assertFalse(ok)
+        self.assertEqual(reason, "visible_description_missing_planned_subject_or_object")
+
+    def test_rejects_planting_scene_when_caption_only_shows_stairs(self):
+        planned = "Hands planting a small green sapling into rich soil in a garden"
+        visible = "A stick figure walking up beige rectangular steps"
+        ok, reason = video_app._scene_description_supports_visual_prompt(planned, visible)
+        self.assertFalse(ok)
+        self.assertEqual(reason, "visible_description_does_not_support_planned_action")
+
     def test_accepts_caption_with_same_planned_action(self):
         planned = "A person walking steadily along a long village path"
         visible = "A man walking down a paved path lined with trees"
