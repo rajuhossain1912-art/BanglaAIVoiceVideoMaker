@@ -3637,6 +3637,8 @@ def _scene_image_review_question(comparison_text: str, narration_text: str, imag
         "Inspect the image and compare its visible main subject and action with this exact scene: "
         + comparison_text + ". Bengali narration context: " + narration_text[:120]
         + ". A generic person doing an unrelated task is NOT a match; the visible action must clearly fit the exact narrated idea. "
+        + "Require direct visual evidence for the specific subject, object, and action named in the scene. A similar mood, theme, setting, metaphor, or loosely related activity is NOT evidence of a match. "
+        + "Do not infer missing objects or actions from the narration. Judge only what is clearly visible in the image; if the required subject or action cannot be identified, return match false. "
     )
     motivation_terms = (
         "হাল ছেড়ে", "হাল ছেড়ে", "ব্যর্থতা", "ব্যর্থ", "ধৈর্য", "পরিশ্রম",
