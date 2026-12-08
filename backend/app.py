@@ -4861,6 +4861,37 @@ def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path
         }
 
 
+def _diagnostic_fuzzy_token_alignment(expected, observed, threshold=0.72):
+    """Estimate ordered ASR spelling variants for diagnostics only."""
+    rows, cols = len(expected), len(observed)
+    scores = [[0.0] * (cols + 1) for _ in range(rows + 1)]
+    counts = [[0] * (cols + 1) for _ in range(rows + 1)]
+    moves = [[None] * (cols + 1) for _ in range(rows + 1)]
+    for i in range(1, rows + 1):
+        for j in range(1, cols + 1):
+            best = (scores[i - 1][j], counts[i - 1][j], "up")
+            left = (scores[i][j - 1], counts[i][j - 1], "left")
+            if (left[0], left[1]) > (best[0], best[1]):
+                best = left
+            a, b = expected[i - 1], observed[j - 1]
+            similarity = 0.0
+            if len(a) >= 3 and len(b) >= 3:
+                similarity = difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
+            if similarity >= threshold:
+                candidate = (scores[i - 1][j - 1] + similarity,
+                             counts[i - 1][j - 1] + 1, "diag")
+                if (candidate[0], candidate[1]) > (best[0], best[1]):
+                    best = candidate
+            scores[i][j], counts[i][j], moves[i][j] = best
+    fuzzy_matches = counts[rows][cols]
+    return {
+        "fuzzy_matched_tokens": fuzzy_matches,
+        "fuzzy_missing_tokens": max(0, rows - fuzzy_matches),
+        "fuzzy_extra_tokens": max(0, cols - fuzzy_matches),
+        "fuzzy_diagnostic_similarity": round(fuzzy_matches / max(rows, cols), 4) if max(rows, cols) else None,
+    }
+
+
 def _compare_script_transcript(script: str, transcript: str):
     """Compare narration with its approved script using word and Bengali character evidence."""
     expected = _normalize_transcript_tokens(script)
@@ -4910,6 +4941,7 @@ def _compare_script_transcript(script: str, transcript: str):
         "matched_tokens": matched_tokens,
         "missing_tokens": max(0, len(expected) - matched_tokens),
         "extra_tokens": max(0, len(observed) - matched_tokens),
+        **_diagnostic_fuzzy_token_alignment(expected, observed),
     }
 
 
@@ -4927,6 +4959,18 @@ def _audio_token_diagnostics_report(audio_verification):
         f"স্বয়ংক্রিয় প্রতিলিপিতে মূল লেখার {missing}টি শব্দ অনুপস্থিত, "
         f"{extra}টি অতিরিক্ত শব্দ এবং {matched}টি শব্দ মিলে গেছে। "
     )
+    fuzzy_values = (
+        audio_verification.get("fuzzy_matched_tokens"),
+        audio_verification.get("fuzzy_missing_tokens"),
+        audio_verification.get("fuzzy_extra_tokens"),
+    )
+    if all(isinstance(value, int) and value >= 0 for value in fuzzy_values):
+        fuzzy_matched, fuzzy_missing, fuzzy_extra = fuzzy_values
+        report += (
+            f"উচ্চারণ/বানান-সাদৃশ্যের অতিরিক্ত হিসাবে সম্ভাব্য {fuzzy_matched}টি শব্দ কাছাকাছি "
+            f"মিলেছে; সম্ভাব্য {fuzzy_missing}টি শব্দ এবং {fuzzy_extra}টি অতিরিক্ত শব্দ "
+            "এখনো নিশ্চিত নয়। এটি কেবল সহায়ক অনুমান, সঠিক শব্দ শনাক্তকরণ নয়। "
+        )
     transcript_preview = re.sub(r"\s+", " ", str(audio_verification.get("transcript_preview") or "")).strip()
     if transcript_preview:
         report += "Whisper অডিওতে যা শুনেছে: " + transcript_preview[:1200] + " "

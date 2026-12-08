@@ -52,6 +52,31 @@ class AudioPreflightTests(unittest.TestCase):
         self.assertGreaterEqual(verification["character_similarity"], 0.75)
         self.assertIsNone(video_app._audio_preflight_failure_reason(verification))
 
+    def test_fuzzy_bengali_asr_alignment_is_diagnostic_only(self):
+        verification = video_app._compare_script_transcript(
+            "জীবনে সফল হতে হবে",
+            "জিবনে শফল হতে হবে",
+        )
+        self.assertIn("fuzzy_matched_tokens", verification)
+        self.assertGreaterEqual(verification["fuzzy_matched_tokens"], verification["matched_tokens"])
+        # Character similarity can request human review, never automatic approval.
+        self.assertEqual(verification["status"], "review_required")
+        decision = video_app._publication_gate_decision(
+            image_count=1,
+            semantic_review={"reviewed": 1, "unavailable": 0},
+            audio_verification=verification,
+            caption_alignment={
+                "status": "asr_word_timestamps",
+                "matched_word_timestamps": 4,
+                "script_word_count": 4,
+                "timing_integrity_passed": True,
+            },
+            subtitle_ocr={"status": "passed"},
+            scene_audit=[{"final_visual_status": "matched"}],
+            technical_ok=True,
+        )
+        self.assertFalse(decision["share_allowed"])
+
     def test_character_similarity_never_authorizes_publication(self):
         decision = video_app._publication_gate_decision(
             image_count=1,
