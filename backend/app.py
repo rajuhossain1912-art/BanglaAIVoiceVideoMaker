@@ -397,7 +397,8 @@ def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 7
 def _combine_speech_parts(audio_parts, folder: Path) -> Path:
     if not audio_parts:
         raise RuntimeError("কোনো অডিও তৈরি হয়নি।")
-    try:        segment_total = sum(duration_of(part) for part in audio_parts)
+    try:
+        segment_total = sum(duration_of(part) for part in audio_parts)
     except Exception:
         segment_total = 0.0
     if len(audio_parts) == 1:
@@ -796,7 +797,8 @@ def _write_gradio_audio_result(audio_result, folder: Path, stem: str, base_url: 
                 downloaded = _write_gradio_audio_result(nested, folder, stem, base_url=base_url)
                 if downloaded is not None:
                     return downloaded
-        if isinstance(path_value, str) and path_value.startswith(("http://", "https://", "/")):            resolved_path = urllib.parse.urljoin((base_url.rstrip("/") + "/") if base_url else "", path_value)
+        if isinstance(path_value, str) and path_value.startswith(("http://", "https://", "/")):
+            resolved_path = urllib.parse.urljoin((base_url.rstrip("/") + "/") if base_url else "", path_value)
             if resolved_path.startswith(("http://", "https://")):
                 return _write_gradio_audio_result(resolved_path, folder, stem, base_url=base_url)
         return None
@@ -1195,7 +1197,8 @@ def _split_voice_clone_text(script: str, max_chars: int = 450):
                 if current:
                     chunks.append(current)
                     current = ""
-                chunks.append(piece)        candidate = sentence if not current else current + " " + sentence
+                chunks.append(piece)
+        candidate = sentence if not current else current + " " + sentence
         if len(candidate) <= max_chars:
             current = candidate
         else:
@@ -1594,7 +1597,8 @@ def _matched_visual_concepts(script: str, limit: int = 2):
             specificity = max(len(term) for term in terms if _contains_visual_term(text, term))
             ranked.append((hits * 10 + min(specificity, 20) / 100 - order / 10000, order, prompt))
     # "Bangladeshi community and civic life" is a broad fallback, not an
-    # additional subject. Do not mix it into a scene that already has a concrete topic.    if any(order != 12 for _, order, _ in ranked):
+    # additional subject. Do not mix it into a scene that already has a concrete topic.
+    if any(order != 12 for _, order, _ in ranked):
         ranked = [item for item in ranked if item[1] != 12]
     ranked.sort(reverse=True)
     selected = []
@@ -1993,7 +1997,8 @@ def _extract_generated_image(result):
     if isinstance(result, dict):
         result = result.get("path") or result.get("url") or result.get("image")
         if isinstance(result, dict):
-            result = result.get("path") or result.get("url")    if isinstance(result, (list, tuple)) and result:
+            result = result.get("path") or result.get("url")
+    if isinstance(result, (list, tuple)) and result:
         result = result[0]
     if isinstance(result, dict):
         result = result.get("path") or result.get("url")
@@ -2392,7 +2397,8 @@ def _parse_video_brain_response(raw, script):
     clean_text = lambda value, limit: re.sub(r"\s+", " ", str(value or "")).strip()[:limit]
     queries = data.get("research_queries")
     if not isinstance(queries, list):
-        queries = []    queries = list(dict.fromkeys(clean_text(q, 100) for q in queries if clean_text(q, 100)))[:3]
+        queries = []
+    queries = list(dict.fromkeys(clean_text(q, 100) for q in queries if clean_text(q, 100)))[:3]
     return {
         "language": language,
         "topic": clean_text(data.get("topic"), 180) or clean_text(script, 180),
@@ -2791,7 +2797,8 @@ def _image_provider_cooldown_seconds(error=None, response_detail=""):
             "daily free allocation" in detail
             or "used up your daily" in detail
             or "daily allocation" in detail
-        ):            seconds_until_utc_midnight = 86400 - (time.time() % 86400)
+        ):
+            seconds_until_utc_midnight = 86400 - (time.time() % 86400)
             return int(seconds_until_utc_midnight) + 300
         if error.code in (401, 403, 402, 429):
             return 900
@@ -3190,7 +3197,8 @@ def make_background(script: str, folder: Path, model_visual_prompt: Optional[str
                         source_image = None
     if source_image:
         provider_field = f" provider={scene_provider}" if scene_provider else ""
-        print(f"IMAGE_SCENE_SOURCE index={scene_index if scene_index is not None else 'unknown'} source={scene_source}{provider_field}", flush=True)    else:
+        print(f"IMAGE_SCENE_SOURCE index={scene_index if scene_index is not None else 'unknown'} source={scene_source}{provider_field}", flush=True)
+    else:
         scene_source = "topic_graphic"
         scene_provider = ""
         print(f"IMAGE_SCENE_SOURCE index={scene_index if scene_index is not None else 'unknown'} source=topic_graphic" + (" reason=duplicate_image" if force_topic_graphic else " reason=provider_unavailable"), flush=True)
@@ -3589,7 +3597,8 @@ def _extract_vision_response_text(value):
 
 
 def _should_semantically_review_image_source(source: str):
-    """Spend vision-review inference only on photographic AI or contextual images."""    return str(source or "").strip() in (
+    """Spend vision-review inference only on photographic AI or contextual images."""
+    return str(source or "").strip() in (
         "ai_generated", "licensed_contextual", "licensed_contextual_after_rejected_ai"
     )
 
@@ -4014,7 +4023,8 @@ def make_scene_backgrounds(script: str, folder: Path, progress_callback=None, du
             print(f"IMAGE_REVIEW skipped scene={index + 1} reason=non_photographic_source source={review_source}", flush=True)
         final_visual_status = scene_review_status
         final_visual_description = scene_review_description
-        duplicate_detected = any(_scene_images_too_similar(background, prior) for prior in backgrounds)        if duplicate_detected:
+        duplicate_detected = any(_scene_images_too_similar(background, prior) for prior in backgrounds)
+        if duplicate_detected:
             duplicate_retry_action = "retry_new_photo_composition"
             print(f"IMAGE_SCENE repeated_image index={index + 1} action=try_new_photo_composition", flush=True)
             distinct_prompt = _distinct_scene_retry_prompt(scene_visual_prompt, scene_text)
@@ -4413,7 +4423,8 @@ def make_caption_frames(script: str, duration: float, background: Path, folder: 
     script_tokens = _normalize_transcript_tokens(script)
     timed_entries = list(word_timestamps or [])
     timed_tokens = [_normalize_transcript_tokens(item.get("word", "")) for item in timed_entries if isinstance(item, dict)]
-    flat_timed_tokens = [token for group in timed_tokens for token in group]    timed_map = {}
+    flat_timed_tokens = [token for group in timed_tokens for token in group]
+    timed_map = {}
     alignment_ratio = 0.0
     if script_tokens and flat_timed_tokens and len(timed_entries) == len(flat_timed_tokens):
         matcher = difflib.SequenceMatcher(None, script_tokens, flat_timed_tokens, autojunk=False)
@@ -4812,7 +4823,8 @@ def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path
                     "words_missing": None,
                     "reason": f"সাবটাইটেল OCR-এর {len(batch)}টি ছোট শব্দ-ছবির ব্যাচ ৪৫ সেকেন্ডে সম্পূর্ণ হয়নি; পরীক্ষা নিরাপদে বন্ধ রাখা হয়েছে।",
                 }
-            if result.returncode != 0:                return {
+            if result.returncode != 0:
+                return {
                     "status": "unavailable", "frames_checked": offset, "words_detected": words_detected,
                     "words_missing": None,
                     "reason": "সাবটাইটেল OCR-এর একটি ব্যাচ সম্পূর্ণ হয়নি।",
@@ -5211,7 +5223,8 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
             except (KeyError, TypeError, ValueError):
                 continue
             word_timestamps.append(shifted)
-        metadata = details.get("transcription_info")        if isinstance(metadata, list) and metadata and isinstance(metadata[0], dict):
+        metadata = details.get("transcription_info")
+        if isinstance(metadata, list) and metadata and isinstance(metadata[0], dict):
             total_words += int(metadata[0].get("word_count") or 0)
         segment_diagnostics.append({
             "index": index + 1,
@@ -5610,7 +5623,8 @@ def render(job_id: str, script: str, mode: str, audio_path: Optional[Path], capt
             JOBS[job_id]["ai_brain"] = brain_plan
             JOBS[job_id]["progress"] = 35
             JOBS[job_id]["message"] = "ভিডিওর পটভূমি ও সাবটাইটেল তৈরি হচ্ছে"
-        print(f"VIDEO_STAGE job={job_id} stage=background_start", flush=True)        def update_visual_progress(progress, message):
+        print(f"VIDEO_STAGE job={job_id} stage=background_start", flush=True)
+        def update_visual_progress(progress, message):
             with LOCK:
                 if job_id in JOBS and JOBS[job_id].get("status") == "processing":
                     JOBS[job_id]["progress"] = max(JOBS[job_id].get("progress", 0), progress)
@@ -6009,7 +6023,8 @@ async def create_job(script: str = Form(""), mode: str = Form("auto"), audio: Op
     if scene_interval not in (3, 5, 10, 15, 20):
         raise HTTPException(400, "ছবি পরিবর্তনের বিরতি ৩, ৫, ১০, ১৫ অথবা ২০ সেকেন্ড হতে হবে।")
     if voice_mode not in ("auto", "single_male", "single_female", "dual"):
-        raise HTTPException(400, "ভয়েসের ধরন সঠিক নয়।")    for voice_id, gender in ((male_voice, "male"), (female_voice, "female")):
+        raise HTTPException(400, "ভয়েসের ধরন সঠিক নয়।")
+    for voice_id, gender in ((male_voice, "male"), (female_voice, "female")):
         voice_info = VOICE_CATALOG.get(voice_id)
         if not voice_info or voice_info.get("gender") != gender:
             raise HTTPException(400, "নির্বাচিত পুরুষ বা নারী কণ্ঠের পরিচয় সঠিক নয়।")
@@ -6409,3 +6424,132 @@ def video_quality_report(job_id: str):
         if semantic_review["duplicate_retry_reviewed"]:
             report_text += (
                 f"একই ছবি এড়িয়ে তৈরি নতুন {semantic_review['duplicate_retry_reviewed']}টি ছবিও যাচাই করা হয়েছে। "
+                f"এর মধ্যে {semantic_review['duplicate_retry_matched']}টি মিলেছে, "
+                f"{semantic_review['duplicate_retry_mismatched']}টি মেলেনি এবং "
+                f"{semantic_review['duplicate_retry_unavailable']}টির যাচাইয়ের উত্তর পাওয়া যায়নি। "
+            )
+        report_text += "এটি নির্বাচিত ছবির নমুনা যাচাই, সব ছবির শতভাগ নিশ্চয়তা নয়। "
+    else:
+        report_text += "এই ভিডিওতে ছবির অর্থগত AI যাচাইয়ের ফল পাওয়া যায়নি। "
+
+    if isinstance(narration_scene_count, int) and narration_scene_count > 0:
+        report_text += f"লেখা থেকে {narration_scene_count}টি বাক্যভিত্তিক দৃশ্য তৈরি হয়েছে। "
+    if scene_audit:
+        report_text += f"দৃশ্যভিত্তিক শ্রবণযোগ্য তালিকায় {len(scene_audit)}টি দৃশ্যের বর্ণনা ও ছবির উৎস রাখা হয়েছে। "
+        status_labels = {
+            "matched": "বিষয়ের সঙ্গে মিল পাওয়া গেছে",
+            "retry_matched": "নতুন ছবি দিয়ে পুনরায় যাচাইয়ে মিলেছে",
+            "mismatched": "প্রথম যাচাইয়ে অমিল",
+            "retry_mismatched": "পুনরায় যাচাইয়েও অমিল",
+            "unavailable": "যাচাইয়ের উত্তর পাওয়া যায়নি",
+            "retry_unavailable": "নতুন ছবির যাচাইয়ের উত্তর পাওয়া যায়নি",
+            "not_reviewed": "অর্থগত যাচাই করা হয়নি",
+        }
+        for scene in scene_audit[:8]:
+            scene_number = int(scene.get("scene_number", 0) or 0)
+            narration = re.sub(r"\s+", " ", str(scene.get("narration") or "")).strip()
+            source = str(scene.get("image_source") or "unknown")
+            status = status_labels.get(str(scene.get("semantic_status") or "not_reviewed"), "যাচাইয়ের অবস্থা অনির্দিষ্ট")
+            if narration:
+                report_text += f"দৃশ্য {scene_number}: {narration} ছবির উৎস {source}। {status}। "
+        if len(scene_audit) > 8:
+            report_text += f"আরও {len(scene_audit) - 8}টি দৃশ্যের তথ্য তালিকায় আছে; এই সংক্ষিপ্ত প্রতিবেদনে প্রথম ৮টি বলা হয়েছে। "
+    else:
+        report_text += "দৃশ্যভিত্তিক বর্ণনা ও ছবির উৎসের আলাদা তালিকা পাওয়া যায়নি। "
+    if isinstance(scene_interval, int) and scene_interval > 0:
+        report_text += f"নির্বাচিত ছবি পরিবর্তনের বিরতি ছিল {scene_interval} সেকেন্ড। "
+    if interval_diagnostics["expected_images"] is not None and interval_diagnostics["average_seconds_per_image"] is not None:
+        report_text += (
+            f"এই দৈর্ঘ্যে {scene_interval} সেকেন্ড বিরতি মানতে আনুমানিক "
+            f"{interval_diagnostics['expected_images']}টি ছবি দরকার ছিল। "
+            f"প্রতি ছবির গড় কভারেজ {interval_diagnostics['average_seconds_per_image']} সেকেন্ড। "
+        )
+        if interval_diagnostics["warning"]:
+            report_text += "তৈরি ছবির সংখ্যা কম হওয়ায় নির্বাচিত বিরতিতে ছবি বদলানো নিশ্চিত হয়নি। "
+    captions = snapshot.get("caption_frame_count")
+    if isinstance(captions, int) and captions > 0:
+        report_text += f"তৈরির সময় {captions}টি সাবটাইটেল ফ্রেম তৈরি হয়েছিল। "
+    else:
+        report_text += "সাবটাইটেলের দৃশ্যমান লেখা আলাদাভাবে যাচাই করা যায়নি। "
+    caption_alignment = snapshot.get("caption_alignment") or {}
+    sentence_method = caption_alignment.get("sentence_timing_method", "unavailable")
+    if sentence_method == "audio_silence_boundaries":
+        report_text += "সাবটাইটেলের বাক্যভিত্তিক সময় অডিওর নীরব বিরতি দেখে আনুমানিক নির্ধারণ করা হয়েছে। "
+    elif sentence_method == "estimated_proportional":
+        report_text += "সাবটাইটেলের বাক্যভিত্তিক সময় মোট অডিওর দৈর্ঘ্য ও লেখার অনুপাত ধরে অনুমান করা হয়েছে। "
+    else:
+        report_text += "সাবটাইটেলের বাক্যভিত্তিক সময় নির্ধারণের পদ্ধতি পাওয়া যায়নি। "
+    if caption_alignment.get("word_timestamps_from_asr"):
+        report_text += "Whisper-এর স্পষ্ট শব্দ-সময় স্ক্রিপ্টের সঙ্গে মিলিয়ে হাইলাইটে ব্যবহার করা হয়েছে; এটি স্বাধীন মানব যাচাই নয়। "
+    else:
+        report_text += "প্রতিটি শব্দের প্রকৃত উচ্চারণ-সময় পাওয়া যায়নি; শব্দের হাইলাইট বাক্যের ভেতরে আনুমানিক ভাগ করা হয়েছে। "
+    timing_integrity = caption_alignment.get("timing_integrity_passed")
+    if timing_integrity is True:
+        report_text += (
+            "শব্দের সময় পরীক্ষা সফল; "
+            + str(caption_alignment.get("timing_integrity_checked_words", 0))
+            + "টি শব্দের সময় পূর্ণতা, ক্রম এবং অডিওর সীমা পরীক্ষা করা হয়েছে। "
+        )
+    else:
+        timing_reason = str(caption_alignment.get("timing_integrity_reason") or "প্রতিটি শব্দের নির্ভরযোগ্য সময় পাওয়া যায়নি।")
+        report_text += "শব্দের সময়ের কঠোর পরীক্ষা সফল হয়নি। " + timing_reason + " তাই প্রকাশের অনুমতি বন্ধ। "
+    report_text += "এই প্রতিবেদন ফাইলের প্রযুক্তিগত পরীক্ষা; কণ্ঠে লেখা হুবহু পড়া হয়েছে কি না বা প্রতিটি সাবটাইটেল ঠিক আছে কি না তা নিশ্চিত করে না।"
+
+    return {
+        "job_id": job_id,
+        "overall": overall,
+        "publication_status": publication_status,
+        "share_allowed": release_gate["share_allowed"],
+        "publication_reasons": publication_reasons,
+        "audio_verification": audio_verification,
+        "subtitle_ocr": subtitle_ocr,
+        "ai_brain": brain_report,
+        "caption_alignment": caption_alignment,
+        "summary": summary,
+        "report_text": report_text,
+        "scene_audit": scene_audit,
+        "checks": checks,
+        "audio_check": audio_check,
+        "scene_check": scene_check,
+        "limitations": [
+            "কণ্ঠে লেখা হুবহু পড়া হয়েছে কি না স্বয়ংক্রিয়ভাবে নিশ্চিত করা হয়নি।",
+            (
+                "প্রতিটি সাবটাইটেল ফ্রেমের সক্রিয় শব্দ Tesseract OCR-এ শনাক্ত হয়েছে; এটি মানব পর্যালোচনা বা পূর্ণ বাক্য-স্তরের স্বাধীন যাচাই নয়।"
+                if subtitle_ocr.get("status") == "passed"
+                else "সাবটাইটেলের লেখা OCR দিয়ে সম্পূর্ণ যাচাই করা যায়নি; প্রকাশের অনুমতি বন্ধ রাখা হয়েছে।"
+            ),
+            (
+                "Whisper-এর স্পষ্ট শব্দ-সময় স্ক্রিপ্টের সঙ্গে মিলিয়ে ব্যবহার করা হয়েছে; স্বাধীন মানব যাচাই নয়।"
+                if caption_alignment.get("word_timestamps_from_asr")
+                else "শব্দ-পর্যায়ের সাবটাইটেল সময় অনুমাননির্ভর; ASR word timestamps ব্যবহার করা যায়নি।"
+            ),
+            "ছবির অর্থগত AI যাচাই কেবল নির্বাচিত নমুনায় করা হয়; সব ছবির শতভাগ নির্ভুলতা নিশ্চিত করে না।"
+        ],
+    }
+
+
+@app.get("/api/jobs/{job_id}/download")
+def download_video(job_id: str):
+    with LOCK:
+        job = JOBS.get(job_id)
+    if not job:
+        _restore_persisted_job(job_id, include_files=False)
+        with LOCK:
+            job = JOBS.get(job_id)
+    if not job:
+        raise HTTPException(404, "ভিডিওর কাজটি পাওয়া যায়নি।")
+    if job["status"] != "completed":
+        raise HTTPException(409, "ভিডিও এখনো তৈরি হয়নি।")
+    # Re-run the full technical report at download time. This includes decoded
+    # frame checks as well as the evidence-based semantic/audio/caption release gate.
+    release_report = video_quality_report(job_id)
+    if not release_report.get("share_allowed"):
+        raise HTTPException(
+            409,
+            "ভিডিওটি এখনো শেয়ার বা ডাউনলোডের জন্য অনুমোদিত নয়। "
+            + " ".join(release_report.get("publication_reasons") or [])
+        )
+    output = WORK_DIR / job_id / "video.mp4"
+    if not output.exists():
+        raise HTTPException(404, "ভিডিও ফাইলটি আর পাওয়া যাচ্ছে না।")
+    return FileResponse(output, media_type="video/mp4", filename="bangla-ai-video.mp4")
