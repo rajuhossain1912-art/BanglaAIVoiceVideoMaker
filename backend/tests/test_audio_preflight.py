@@ -106,7 +106,38 @@ class AudioPreflightTests(unittest.TestCase):
         self.assertEqual(result["word_timestamps"][1]["end"], 2.6)
         self.assertEqual(result["transcription_info"]["duration"], 5.0)
         self.assertEqual([item["characters"] for item in result["segment_diagnostics"]], [11, 14])
+        self.assertEqual([item["words"] for item in result["segment_diagnostics"]], [2, 2])
+        self.assertEqual(result["segment_diagnostics"][0]["transcript_preview"], "প্রথম বাক্য")
         self.assertEqual(transcribe.call_count, 2)
+
+    def test_audio_report_includes_sentence_level_transcripts(self):
+        report = video_app._audio_token_diagnostics_report({
+            "matched_tokens": 4,
+            "missing_tokens": 6,
+            "extra_tokens": 2,
+            "transcript_preview": "সম্পূর্ণ অডিওর প্রতিলিপি",
+            "segment_qc": {
+                "status": "completed",
+                "parts": [
+                    {
+                        "index": 1,
+                        "words": 5,
+                        "characters": 28,
+                        "transcript_preview": "প্রথম বাক্য ঠিকমতো শোনা গেছে",
+                    },
+                    {
+                        "index": 2,
+                        "words": 1,
+                        "characters": 6,
+                        "transcript_preview": "দ্বিতীয়",
+                    },
+                ],
+            },
+        })
+        self.assertIn("বাক্যভিত্তিক অডিও পরীক্ষা", report)
+        self.assertIn("অংশ 1: 5টি শব্দ", report)
+        self.assertIn("প্রথম বাক্য ঠিকমতো শোনা গেছে", report)
+        self.assertIn("অংশ 2: 1টি শব্দ", report)
 
     def test_segment_transcription_skips_unbounded_number_of_parts(self):
         import tempfile
