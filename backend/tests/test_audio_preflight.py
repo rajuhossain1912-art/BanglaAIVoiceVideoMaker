@@ -59,7 +59,8 @@ class AudioPreflightTests(unittest.TestCase):
         )
         self.assertIn("fuzzy_matched_tokens", verification)
         self.assertGreaterEqual(verification["fuzzy_matched_tokens"], verification["matched_tokens"])
-        self.assertEqual(verification["status"], "mismatch")
+        # Character similarity can request human review, never automatic approval.
+        self.assertEqual(verification["status"], "review_required")
         decision = video_app._publication_gate_decision(
             image_count=1,
             semantic_review={"reviewed": 1, "unavailable": 0},
