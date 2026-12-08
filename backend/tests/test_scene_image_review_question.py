@@ -23,6 +23,13 @@ class SceneImageReviewQuestionTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(reason, "visible_description_does_not_support_planned_action")
 
+    def test_fails_closed_when_prompt_has_no_supported_action_anchor(self):
+        planned = "A realistic educational scene in Bangladesh"
+        unrelated = "A man is carefully working on a metal object with a small tool"
+        ok, reason = video_app._scene_description_supports_visual_prompt(planned, unrelated)
+        self.assertFalse(ok)
+        self.assertEqual(reason, "planned_visual_prompt_has_no_supported_action_anchor")
+
     def test_accepts_caption_with_same_planned_action(self):
         planned = "A person walking steadily along a long village path"
         visible = "A man walking down a paved path lined with trees"

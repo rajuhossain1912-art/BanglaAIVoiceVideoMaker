@@ -3681,7 +3681,12 @@ def _scene_description_supports_visual_prompt(visual_prompt: str, description: s
     }
     planned = {name for name, terms in action_groups.items() if any(term in prompt for term in terms)}
     if not planned:
-        return True, "no_supported_action_anchor"
+        # A generic planner prompt is not evidence that an image depicts the
+        # narration. Previously this path accepted any vision caption (including
+        # unrelated workshop/tool imagery) whenever no known action keyword
+        # appeared in the prompt. Fail closed and let the existing retry/review
+        # pipeline replace the image or block publication.
+        return False, "planned_visual_prompt_has_no_supported_action_anchor"
     visible = {name for name, terms in action_groups.items() if any(term in caption for term in terms)}
     if not planned.intersection(visible):
         return False, "visible_description_does_not_support_planned_action"
