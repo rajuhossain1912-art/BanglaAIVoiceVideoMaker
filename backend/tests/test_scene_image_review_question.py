@@ -16,6 +16,26 @@ class SceneImageReviewQuestionTests(unittest.TestCase):
         self.assertIn("Do not infer missing objects or actions", question)
         self.assertIn("return match false", question)
 
+    def test_rejects_caption_with_unrelated_action_even_when_model_says_match(self):
+        planned = "A person carefully planting a small green sapling into soil in a garden"
+        unrelated = "An older man is working on a small metal object in a workshop"
+        ok, reason = video_app._scene_description_supports_visual_prompt(planned, unrelated)
+        self.assertFalse(ok)
+        self.assertEqual(reason, "visible_description_does_not_support_planned_action")
+
+    def test_accepts_caption_with_same_planned_action(self):
+        planned = "A person walking steadily along a long village path"
+        visible = "A man walking down a paved path lined with trees"
+        ok, reason = video_app._scene_description_supports_visual_prompt(planned, visible)
+        self.assertTrue(ok)
+
+    def test_rejects_reading_when_plan_requires_writing(self):
+        planned = "A student writing notes in a notebook at a desk"
+        visible = "A young woman is reading a red book in a library"
+        ok, reason = video_app._scene_description_supports_visual_prompt(planned, visible)
+        self.assertFalse(ok)
+        self.assertEqual(reason, "visible_description_does_not_support_planned_action")
+
     def test_motivational_scene_rejects_unmentioned_agriculture(self):
         question = video_app._scene_image_review_question(
             "A person practicing a skill at a desk",

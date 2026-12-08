@@ -3660,6 +3660,47 @@ def _scene_image_review_question(comparison_text: str, narration_text: str, imag
     )
 
 
+def _scene_description_supports_visual_prompt(visual_prompt: str, description: str):
+    """Fail closed when a caption contradicts the planned visible action."""
+    prompt = re.sub(r"\s+", " ", str(visual_prompt or "")).casefold()
+    caption = re.sub(r"\s+", " ", str(description or "")).casefold()
+    if not prompt or not caption:
+        return False, "missing_visual_prompt_or_description"
+    action_groups = {
+        "standing": ("standing", "stand", "stands", "upright"),
+        "walking": ("walking", "walk", "walks", "trekking", "hiking"),
+        "gripping": ("gripping", "grip", "holding", "holds", "hold"),
+        "planting": ("planting", "plant", "plants", "sapling", "seedling"),
+        "writing": ("writing", "write", "writes", "taking notes", "notebook"),
+        "studying": ("studying", "study", "studies", "student", "reading notes"),
+        "reading": ("reading", "read", "reads"),
+        "sitting": ("sitting", "sit", "sits", "seated", "cross-legged"),
+        "carving": ("carving", "carve", "carves", "whittling"),
+        "sorting": ("sorting", "sort", "sorts", "organizing"),
+        "working_tool": ("working on", "repairing", "crafting", "using a tool", "tool"),
+    }
+    planned = {name for name, terms in action_groups.items() if any(term in prompt for term in terms)}
+    if not planned:
+        return True, "no_supported_action_anchor"
+    visible = {name for name, terms in action_groups.items() if any(term in caption for term in terms)}
+    if not planned.intersection(visible):
+        return False, "visible_description_does_not_support_planned_action"
+    contradictions = {
+        "writing": {"reading", "sorting", "carving", "sitting"},
+        "planting": {"carving", "sorting", "reading", "sitting"},
+        "walking": {"sitting", "carving", "sorting"},
+        "standing": {"sitting", "carving", "sorting"},
+        "reading": {"writing", "carving", "sorting"},
+        "studying": {"carving", "sorting"},
+        "carving": {"walking", "planting", "reading", "writing"},
+        "sorting": {"walking", "planting", "reading", "writing"},
+    }
+    for action in planned:
+        if visible.intersection(contradictions.get(action, set())):
+            return False, "visible_description_contains_conflicting_action"
+    return True, "planned_action_has_visible_description_support"
+
+
 def _review_generated_image_against_scene(image_path: Path, narration: str, visual_prompt: Optional[str] = None, image_kind: str = "photo"):
     """Ask Moondream to inspect a generated image and judge whether it depicts this narration."""
     global _IMAGE_REVIEW_QUOTA_EXHAUSTED
@@ -3759,9 +3800,14 @@ def _review_generated_image_against_scene(image_path: Path, narration: str, visu
             return None
         confidence = review["confidence"]
         minimum_confidence = 0.80 if image_kind == "topic_graphic" else 0.62
-        accepted = review["match"] and confidence >= minimum_confidence
         description = re.sub(r"\s+", " ", review["description"]).strip()[:240]
         reason = re.sub(r"\s+", " ", review["reason"]).strip()[:180]
+        evidence_ok, evidence_reason = _scene_description_supports_visual_prompt(
+            visual_text, description
+        )
+        accepted = review["match"] and confidence >= minimum_confidence and evidence_ok
+        if review["match"] and not evidence_ok:
+            reason = evidence_reason
         print(
             f"IMAGE_REVIEW model={model} match={accepted} confidence={confidence:.2f} "
             f"description={description[:120]} reason={reason[:100]}",
