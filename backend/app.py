@@ -697,7 +697,8 @@ def synthesize_mixed_speech(
         # Synthesize each complete sentence independently. Sending a whole
         # Bengali paragraph in one Edge request can produce an MP3 whose tail
         # is missing even though the provider reports success. Sentence-sized
-        # requests preserve order and make truncation much easier to detect.        selected_chunks = []
+        # requests preserve order and make truncation much easier to detect.
+        selected_chunks = []
         sentence_units = _split_dual_voice_units(script)
         for sentence, _context in sentence_units:
             for language, piece in _language_chunks_for_sentence(sentence):
@@ -1396,7 +1397,8 @@ def synthesize_cloned_voice(script: str, reference_audio: Path, folder: Path, pr
                 "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", str(part_wav)
             ], 120)
             if not part_wav.exists() or part_wav.stat().st_size < 100:
-                raise RuntimeError(f"Voice service returned empty audio for part {index + 1}")            audio_parts.append(part_wav)
+                raise RuntimeError(f"Voice service returned empty audio for part {index + 1}")
+            audio_parts.append(part_wav)
         if len(audio_parts) == 1:
             shutil.copyfile(audio_parts[0], output)
         else:
@@ -2095,7 +2097,8 @@ def _review_scene_visual_prompts(scenes, prompts, model_names, planner_model, co
         "Reject generic scenery, symbols, cartoons, vague silhouettes, unrelated objects, and details not supported "
         "by the narration. Keep the actual subject and action explicit. "
         "Rewrite weak prompts as concise, photorealistic documentary photography prompts. "
-        "Do not invent facts, people, places, or actions. Preserve one prompt for each scene in the same order. "        "Return ONLY a JSON array with keys scene and visual_prompt; each prompt must be 40 to 220 characters. "
+        "Do not invent facts, people, places, or actions. Preserve one prompt for each scene in the same order. "
+        "Return ONLY a JSON array with keys scene and visual_prompt; each prompt must be 40 to 220 characters. "
         "Items: " + json.dumps(review_items, ensure_ascii=False)
     )
     for reviewer_model in reviewer_models[:2]:
@@ -2794,7 +2797,8 @@ def _image_provider_cooldown_seconds(error=None, response_detail=""):
             "daily free allocation" in detail
             or "used up your daily" in detail
             or "daily allocation" in detail
-        ):            seconds_until_utc_midnight = 86400 - (time.time() % 86400)
+        ):
+            seconds_until_utc_midnight = 86400 - (time.time() % 86400)
             return int(seconds_until_utc_midnight) + 300
         if error.code in (401, 403, 402, 429):
             return 900
@@ -3494,6 +3498,7 @@ def _visual_scenes_for_interval(scenes, duration: float, interval: int, max_scen
     order = sorted(range(len(clean_scenes)), key=lambda index: (exact[index] - whole[index], weights[index], -index), reverse=True)
     for index in order[:leftover]:
         allocations[index] += 1
+
     result = []
     for scene, count in zip(clean_scenes, allocations):
         result.extend([scene] * count)
@@ -4238,7 +4243,8 @@ def make_ass(script: str, duration: float, path: Path, caption_offset: float = 0
     for index, (sentence, weight) in enumerate(zip(sentences, weights)):
         raw_start = cursor
         raw_end = duration if index == len(sentences) - 1 else cursor + duration * weight / total_weight
-        start = min(duration, max(0.0, raw_start + caption_offset))        end = min(duration, max(start + 0.05, raw_end + caption_offset))
+        start = min(duration, max(0.0, raw_start + caption_offset))
+        end = min(duration, max(start + 0.05, raw_end + caption_offset))
         words = re.findall(r"\S+", sentence)
         if not words:
             cursor = raw_end
@@ -4937,7 +4943,8 @@ def _compare_script_transcript(script: str, transcript: str):
     expected = _normalize_transcript_tokens(script)
     observed = _normalize_transcript_tokens(transcript)
     if not expected or not observed:
-        return {            "status": "unavailable",
+        return {
+            "status": "unavailable",
             "similarity": None,
             "character_similarity": None,
             "expected_tokens": len(expected),
@@ -5636,7 +5643,8 @@ def render(job_id: str, script: str, mode: str, audio_path: Optional[Path], capt
         vf = "scale=360:640:flags=lanczos,format=yuv420p"
         print(f"VIDEO_STAGE job={job_id} stage=ffmpeg_start duration={duration:.2f} size=360x640 fps=15 subtitles=pillow_word_highlight frames={frame_count}", flush=True)
         with LOCK:
-            JOBS[job_id]["progress"] = 50            JOBS[job_id]["message"] = "সাবটাইটেলসহ ভিডিও রেন্ডার হচ্ছে"
+            JOBS[job_id]["progress"] = 50
+            JOBS[job_id]["message"] = "সাবটাইটেলসহ ভিডিও রেন্ডার হচ্ছে"
         run([
             "ffmpeg", "-y", "-filter_threads", "1", "-filter_complex_threads", "1",
             "-f", "concat", "-safe", "0", "-i", str(frame_list), "-i", str(audio_path),
@@ -6335,7 +6343,8 @@ def video_quality_report(job_id: str):
             + ", ভিডিওর ধরন " + str(brain_report.get("content_type") or "অনির্ধারিত") + "। "
         )
         if brain_report.get("research_needed"):
-            sources = brain_report.get("research_sources") or []            report_text += (
+            sources = brain_report.get("research_sources") or []
+            report_text += (
                 "তথ্য অনুসন্ধান করা হয়েছে। প্রাসঙ্গিক উৎস পাওয়া গেছে "
                 + str(len(sources)) + "টি। এই তথ্য প্রেক্ষাপট হিসেবে ব্যবহৃত হয়েছে, স্বাধীনভাবে সত্যতা যাচাই করা হয়নি। "
             )
