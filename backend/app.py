@@ -279,84 +279,106 @@ def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 7
             candidates = candidates[:1]
         last_error = None
         for voice in candidates:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                break
-            try:
-                async def save_with_timeout():
-                    communicate = edge_tts.Communicate(
-                        text,
-                        voice,
-                        rate=style.get("rate", "+0%"),
-                        pitch=style.get("pitch", "+0Hz"),
-                    )
-                    stream_stats = {"audio_bytes": 0, "word_boundaries": 0, "last_word_end_ms": 0}
-                    if callable(getattr(communicate, "stream", None)):
-                        async def collect_stream():
-                            audio_data = bytearray()
-                            async for message in communicate.stream():
-                                if message.get("type") == "audio":
-                                    audio_data.extend(message.get("data") or b"")
-                                elif message.get("type") == "WordBoundary":
-                                    stream_stats["word_boundaries"] += 1
-                                    stream_stats["last_word_end_ms"] = int(
-                                        (message.get("offset", 0) + message.get("duration", 0)) / 10_000
-                                    )
-                            if not audio_data:
-                                raise RuntimeError("Edge TTS stream returned no audio frames")
-                            mp3_part.write_bytes(audio_data)
-                            stream_stats["audio_bytes"] = len(audio_data)
-                        await asyncio.wait_for(
-                            collect_stream(),
-                            timeout=min(18.0, remaining),
-                        )
-                    else:
-                        await asyncio.wait_for(
-                            communicate.save(str(mp3_part)),
-                            timeout=min(18.0, remaining),
-                        )
-                        stream_stats["audio_bytes"] = mp3_part.stat().st_size if mp3_part.exists() else 0
-                    return stream_stats
-
-                stream_stats = asyncio.run(save_with_timeout())
-                if not mp3_part.exists() or mp3_part.stat().st_size < 100:
-                    raise RuntimeError("Edge TTS returned an empty MP3 file")
-                run(
-                    [
-                        "ffmpeg", "-y", "-i", str(mp3_part), "-ac", "1",
-                        "-ar", "24000", "-c:a", "pcm_s16le", str(wav_part),
-                    ],
-                    30,
-                )
-                if not wav_part.exists() or wav_part.stat().st_size < 100:
-                    raise RuntimeError("Edge TTS audio conversion returned an empty WAV file")
-                try:
-                    segment_duration = duration_of(wav_part)
-                except Exception:
-                    # Duration telemetry must never turn a valid TTS response
-                    # into a failed job; the independent audio QC remains strict.
-                    segment_duration = 0.0
-                expected_words = _expected_tts_word_count(text)
-                print(
-                    "VOICE_SEGMENT "
-                    + f"index={index + 1} language={language} chars={len(text)} "
-                    + f"expected_words={expected_words} word_boundaries={stream_stats['word_boundaries']} "
-                    + f"last_word_end_ms={stream_stats['last_word_end_ms']} "
-                    + f"audio_bytes={stream_stats['audio_bytes']} duration={segment_duration:.2f}s",
-                    flush=True,
-                )
-                audio_parts.append(wav_part)
-                selected_voices.append(voice)
-                selected_styles.append(style.get("style", "natural"))
-                last_error = None
-                break
-            except Exception as exc:
-                last_error = exc
+            # Retry transient Edge/WebSocket failures with the exact same
+            # selected neural voice. The final attempt uses edge-tts.save()
+            # instead of stream() as a transport-level fallback.
+            for attempt in range(3):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
                 for partial in (mp3_part, wav_part):
                     try:
                         partial.unlink(missing_ok=True)
                     except OSError:
                         pass
+                try:
+                    async def save_with_timeout(use_stream=True):
+                        communicate = edge_tts.Communicate(
+                            text,
+                            voice,
+                            rate=style.get("rate", "+0%"),
+                            pitch=style.get("pitch", "+0Hz"),
+                        )
+                        stream_stats = {"audio_bytes": 0, "word_boundaries": 0, "last_word_end_ms": 0}
+                        stream_method = getattr(communicate, "stream", None)
+                        if use_stream and callable(stream_method):
+                            async def collect_stream():
+                                audio_data = bytearray()
+                                async for message in communicate.stream():
+                                    if message.get("type") == "audio":
+                                        audio_data.extend(message.get("data") or b"")
+                                    elif message.get("type") == "WordBoundary":
+                                        stream_stats["word_boundaries"] += 1
+                                        stream_stats["last_word_end_ms"] = int(
+                                            (message.get("offset", 0) + message.get("duration", 0)) / 10_000
+                                        )
+                                if not audio_data:
+                                    raise RuntimeError("Edge TTS stream returned no audio frames")
+                                mp3_part.write_bytes(audio_data)
+                                stream_stats["audio_bytes"] = len(audio_data)
+                            await asyncio.wait_for(
+                                collect_stream(),
+                                timeout=min(22.0, remaining),
+                            )
+                        else:
+                            await asyncio.wait_for(
+                                communicate.save(str(mp3_part)),
+                                timeout=min(22.0, remaining),
+                            )
+                            stream_stats["audio_bytes"] = mp3_part.stat().st_size if mp3_part.exists() else 0
+                        return stream_stats
+
+                    stream_stats = asyncio.run(save_with_timeout(use_stream=(attempt < 2)))
+                    if not mp3_part.exists() or mp3_part.stat().st_size < 100:
+                        raise RuntimeError("Edge TTS returned an empty MP3 file")
+                    run(
+                        [
+                            "ffmpeg", "-y", "-i", str(mp3_part), "-ac", "1",
+                            "-ar", "24000", "-c:a", "pcm_s16le", str(wav_part),
+                        ],
+                        30,
+                    )
+                    if not wav_part.exists() or wav_part.stat().st_size < 100:
+                        raise RuntimeError("Edge TTS audio conversion returned an empty WAV file")
+                    try:
+                        segment_duration = duration_of(wav_part)
+                    except Exception:
+                        # Duration telemetry must never turn a valid TTS response
+                        # into a failed job; the independent audio QC remains strict.
+                        segment_duration = 0.0
+                    expected_words = _expected_tts_word_count(text)
+                    print(
+                        "VOICE_SEGMENT "
+                        + f"index={index + 1} language={language} chars={len(text)} "
+                        + f"expected_words={expected_words} word_boundaries={stream_stats['word_boundaries']} "
+                        + f"last_word_end_ms={stream_stats['last_word_end_ms']} "
+                        + f"audio_bytes={stream_stats['audio_bytes']} duration={segment_duration:.2f}s "
+                        + f"attempt={attempt + 1} transport={'stream' if attempt < 2 else 'save'}",
+                        flush=True,
+                    )
+                    audio_parts.append(wav_part)
+                    selected_voices.append(voice)
+                    selected_styles.append(style.get("style", "natural"))
+                    last_error = None
+                    break
+                except Exception as exc:
+                    last_error = exc
+                    print(
+                        "VOICE_SEGMENT_RETRY "
+                        + f"index={index + 1} language={language} voice={voice} "
+                        + f"attempt={attempt + 1} transport={'stream' if attempt < 2 else 'save'} "
+                        + f"error={type(exc).__name__}: {str(exc)[:180]}",
+                        flush=True,
+                    )
+                    for partial in (mp3_part, wav_part):
+                        try:
+                            partial.unlink(missing_ok=True)
+                        except OSError:
+                            pass
+                    if attempt < 2 and time.monotonic() < deadline:
+                        time.sleep(min(1.0 + attempt, max(0.0, deadline - time.monotonic())))
+            if last_error is None:
+                break
 
         if last_error is not None or len(audio_parts) != index + 1:
             raise RuntimeError(
