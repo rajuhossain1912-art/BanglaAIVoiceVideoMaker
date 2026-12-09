@@ -3753,6 +3753,14 @@ def _scene_description_supports_visual_prompt(visual_prompt: str, description: s
     return True, "planned_action_and_objects_have_visible_description_support"
 
 
+def _scene_visual_review_texts(narration: str, visual_prompt: Optional[str] = None):
+    """Return full bounded evidence text and a short model-facing comparison excerpt."""
+    evidence_text = re.sub(
+        r"\\s+", " ", _english_visual_prompt(narration, visual_prompt)
+    ).strip()[:1050]
+    return evidence_text, evidence_text[:220]
+
+
 def _review_generated_image_against_scene(image_path: Path, narration: str, visual_prompt: Optional[str] = None, image_kind: str = "photo"):
     """Ask Moondream to inspect a generated image and judge whether it depicts this narration."""
     global _IMAGE_REVIEW_QUOTA_EXHAUSTED
@@ -3788,7 +3796,8 @@ def _review_generated_image_against_scene(image_path: Path, narration: str, visu
         # English visual description. Bengali narration remains supporting context;
         # do not make the vision model infer the scene from Bengali text alone.
         # Keep the model question short; the evidence validator below uses full visual_text.
-        comparison_text = visual_text[:220] or narration_text
+        visual_text, comparison_text = _scene_visual_review_texts(narration, visual_prompt)
+        comparison_text = comparison_text or narration_text
         # Ask for the visible content description as well as the decision. The
         # rejected description is fed into the next image-generation attempt;
         # a bare MATCH/MISMATCH answer leaves that recovery prompt uninformed.
