@@ -3776,15 +3776,19 @@ def _review_generated_image_against_scene(image_path: Path, narration: str, visu
         # Always give the vision reviewer the narration-grounded subject first.
         # A planner prompt alone may be vague or incorrect, and truncating it at
         # 220 characters can hide the actual scene subject behind style wording.
+        # Keep the complete narration-grounded prompt for deterministic evidence checks.
+        # Truncating before validation can remove action/object anchors placed later
+        # in the planner prompt, rejecting valid photos and triggering topic graphics.
         visual_text = re.sub(
             r"\s+", " ", _english_visual_prompt(narration, visual_prompt)
-        ).strip()[:220]
+        ).strip()[:1050]
         # Keep the primary VQA request deliberately short. Retry once with simpler
         # wording when Workers AI returns an empty or unparseable answer.
         # Moondream is more reliable when the comparison target is an explicit
         # English visual description. Bengali narration remains supporting context;
         # do not make the vision model infer the scene from Bengali text alone.
-        comparison_text = visual_text or narration_text
+        # Keep the model question short; the evidence validator below uses full visual_text.
+        comparison_text = visual_text[:220] or narration_text
         # Ask for the visible content description as well as the decision. The
         # rejected description is fed into the next image-generation attempt;
         # a bare MATCH/MISMATCH answer leaves that recovery prompt uninformed.
