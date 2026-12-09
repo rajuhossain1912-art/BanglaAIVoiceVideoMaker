@@ -11,6 +11,26 @@ from backend import app as video_app
 
 
 class MoondreamWorkersAIRequestTests(unittest.TestCase):
+    def test_daily_quota_detection_requires_explicit_daily_allocation_message(self):
+        self.assertTrue(video_app._is_cloudflare_daily_ai_quota_exhausted(
+            '{"error":"You have used up your daily free allocation of neurons"}'
+        ))
+        self.assertTrue(video_app._is_cloudflare_daily_ai_quota_exhausted(
+            "Daily quota exceeded for this account"
+        ))
+        self.assertFalse(video_app._is_cloudflare_daily_ai_quota_exhausted(
+            "Too many requests; please retry after 60 seconds"
+        ))
+        self.assertFalse(video_app._is_cloudflare_daily_ai_quota_exhausted(
+            "HTTP 429 rate limit"
+        ))
+
+    def test_retry_after_is_bounded(self):
+        self.assertEqual(video_app._image_review_retry_after_seconds({"Retry-After": "90"}), 90)
+        self.assertEqual(video_app._image_review_retry_after_seconds({"Retry-After": "2"}), 30)
+        self.assertEqual(video_app._image_review_retry_after_seconds({"Retry-After": "9999"}), 300)
+        self.assertEqual(video_app._image_review_retry_after_seconds({}), 60)
+
     def test_query_uses_documented_workers_ai_parameters(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             image_path = Path(temp_dir) / "scene.png"
