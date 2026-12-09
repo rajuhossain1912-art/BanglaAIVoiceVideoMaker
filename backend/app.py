@@ -3662,8 +3662,8 @@ def _scene_image_review_question(comparison_text: str, narration_text: str, imag
 
 def _scene_description_supports_visual_prompt(visual_prompt: str, description: str):
     """Require matching visible actions when present, or matching objects for static scenes."""
-    prompt = re.sub(r"\\s+", " ", str(visual_prompt or "")).casefold()
-    caption = re.sub(r"\\s+", " ", str(description or "")).casefold()
+    prompt = re.sub(r"\s+", " ", str(visual_prompt or "")).casefold()
+    caption = re.sub(r"\s+", " ", str(description or "")).casefold()
     if not prompt or not caption:
         return False, "missing_visual_prompt_or_description"
 
@@ -5141,7 +5141,7 @@ def _audio_preflight_failure_reason(audio_verification):
             counts = f" মূল লেখার {missing}টি শব্দ অনুপস্থিত এবং {extra}টি অতিরিক্ত শব্দ শনাক্ত হয়েছে।"
         diagnostics = []
         transcript_preview = re.sub(
-            r"\\s+", " ", str(audio_verification.get("transcript_preview") or "")
+            r"\s+", " ", str(audio_verification.get("transcript_preview") or "")
         ).strip()
         if transcript_preview:
             diagnostics.append("Whisper অডিওতে যা শুনেছে: " + transcript_preview[:500] + "।")
