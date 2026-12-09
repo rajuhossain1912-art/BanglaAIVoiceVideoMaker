@@ -3690,6 +3690,32 @@ def _scene_description_supports_visual_prompt(visual_prompt: str, description: s
     visible = {name for name, terms in action_groups.items() if any(term in caption for term in terms)}
     if not planned.intersection(visible):
         return False, "visible_description_does_not_support_planned_action"
+
+    # Action overlap alone is too weak: a person walking up stairs is not
+    # evidence for a scene planned around a village road. Require the key
+    # visible subject/object families named by the prompt as well.
+    object_groups = {
+        "path_or_road": ("village path", "dusty road", "road", "path", "trail", "track", "lane"),
+        "fallen_tree_obstacle": ("fallen tree", "tree trunk", "blocking the path", "blocked path", "obstacle", "log"),
+        "study_material": ("notebook", "practice sheet", "worksheet", "book", "reading notes", "marked paper", "paper"),
+        "repair_item": ("ceramic pot", "pottery", "broken pot", "small tool", "metal object", "tool"),
+        "sky_weather": ("clear blue sky", "blue sky", "clouds", "cloud", "rainstorm", "rain", "sky", "sunlight", "sun"),
+        "tree_foliage": ("leaves", "foliage", "large tree", "tree branches", "tree canopy", "tree"),
+        "landscape": ("green valley", "valley", "hilltop", "horizon", "mountains", "mountain"),
+        "planting_material": ("sapling", "seedling", "soil", "garden", "planting"),
+    }
+    planned_objects = {
+        name for name, terms in object_groups.items()
+        if any(term in prompt for term in terms)
+    }
+    visible_objects = {
+        name for name, terms in object_groups.items()
+        if any(term in caption for term in terms)
+    }
+    missing_objects = planned_objects - visible_objects
+    if missing_objects:
+        return False, "visible_description_missing_planned_subject_or_object"
+
     contradictions = {
         "writing": {"reading", "sorting", "carving", "sitting"},
         "planting": {"carving", "sorting", "reading", "sitting"},
