@@ -5866,6 +5866,18 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-09T17:36:33.848Z
+- Branch: `main`
+- Push range: `dd8816b9fc691d51002834e971cb99be03efd409` → `9e180290b0e8a3e3ff83baa37eed82ec095bf00c`
+- Pushed by: rajuhossain1912-art
+- Commit: [9e180290b0e8](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/9e180290b0e8a3e3ff83baa37eed82ec095bf00c) — Preserve full scene evidence when reviewing generated images (#124)
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_moondream_workers_ai_request.py`
+  - `backend/tests/test_scene_image_review_question.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
