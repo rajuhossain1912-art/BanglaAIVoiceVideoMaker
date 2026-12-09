@@ -3419,7 +3419,7 @@ def _split_script_into_scenes(script: str, max_scenes: Optional[int] = None, tar
             # split at that clause boundary instead of cutting the final verb
             # or leaving a one-word scene such as "যায়।" by itself.
             clauses = (
-                [part.strip() for part in re.split(r"(?<=[,，;；])\\s+", sentence) if part.strip()]
+                [part.strip() for part in re.split(r"(?<=[,，;；])\s+", sentence) if part.strip()]
                 if len(words) > max_sentence_words else [sentence]
             )
             for clause in clauses:
