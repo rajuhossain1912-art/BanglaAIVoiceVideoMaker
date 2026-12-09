@@ -5937,6 +5937,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-09T17:44:22.559Z
+- Branch: `main`
+- Push range: `9e180290b0e8a3e3ff83baa37eed82ec095bf00c` → `3623064250e46bd36599121351e7b64c8600783b`
+- Pushed by: rajuhossain1912-art
+- Commit: [3623064250e4](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/3623064250e46bd36599121351e7b64c8600783b) — Add per-segment narration evidence to audio QC (#125)
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_audio_preflight.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
