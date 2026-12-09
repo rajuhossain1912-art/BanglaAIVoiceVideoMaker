@@ -45,6 +45,14 @@ class MoondreamWorkersAIRequestTests(unittest.TestCase):
                     "CLOUDFLARE_VISION_REVIEW_MODEL": "@cf/moondream/moondream3.1-9B-A2B",
                 }),
                 patch.object(video_app.urllib.request, "urlopen", side_effect=fake_urlopen),
+                # This test verifies the Workers AI request contract. Keep its
+                # evidence fixture aligned with the mocked model caption;
+                # narration-to-prompt concept selection has separate coverage.
+                patch.object(
+                    video_app,
+                    "_english_visual_prompt",
+                    return_value="A student reading a book at a desk",
+                ),
             ):
                 result = video_app._review_generated_image_against_scene(
                     image_path,

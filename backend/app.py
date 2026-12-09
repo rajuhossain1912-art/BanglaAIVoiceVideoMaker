@@ -3700,21 +3700,27 @@ def _scene_description_supports_visual_prompt(visual_prompt: str, description: s
         "planting_material": ("sapling", "seedling", "soil", "garden", "planting"),
         "person": ("person", "man", "woman", "student", "farmer", "worker", "child", "people"),
     }
+    def contains_phrase(text, phrase):
+        # Match complete English words/phrases; substring checks misread
+        # "understanding" as "standing" and create false action requirements.
+        pattern = r"(?<![a-z])" + re.escape(phrase) + r"(?![a-z])"
+        return re.search(pattern, text) is not None
+
     planned_actions = {
         name for name, terms in action_groups.items()
-        if any(term in prompt for term in terms)
+        if any(contains_phrase(prompt, term) for term in terms)
     }
     visible_actions = {
         name for name, terms in action_groups.items()
-        if any(term in caption for term in terms)
+        if any(contains_phrase(caption, term) for term in terms)
     }
     planned_objects = {
         name for name, terms in object_groups.items()
-        if any(term in prompt for term in terms)
+        if any(contains_phrase(prompt, term) for term in terms)
     }
     visible_objects = {
         name for name, terms in object_groups.items()
-        if any(term in caption for term in terms)
+        if any(contains_phrase(caption, term) for term in terms)
     }
 
     if not planned_actions:
@@ -3753,6 +3759,14 @@ def _scene_description_supports_visual_prompt(visual_prompt: str, description: s
     return True, "planned_action_and_objects_have_visible_description_support"
 
 
+def _scene_visual_review_texts(narration: str, visual_prompt: Optional[str] = None):
+    """Return full bounded evidence text and a short model-facing comparison excerpt."""
+    evidence_text = re.sub(
+        r"\s+", " ", _english_visual_prompt(narration, visual_prompt)
+    ).strip()[:1050]
+    return evidence_text, evidence_text[:220]
+
+
 def _review_generated_image_against_scene(image_path: Path, narration: str, visual_prompt: Optional[str] = None, image_kind: str = "photo"):
     """Ask Moondream to inspect a generated image and judge whether it depicts this narration."""
     global _IMAGE_REVIEW_QUOTA_EXHAUSTED
@@ -3776,15 +3790,20 @@ def _review_generated_image_against_scene(image_path: Path, narration: str, visu
         # Always give the vision reviewer the narration-grounded subject first.
         # A planner prompt alone may be vague or incorrect, and truncating it at
         # 220 characters can hide the actual scene subject behind style wording.
+        # Keep the complete narration-grounded prompt for deterministic evidence checks.
+        # Truncating before validation can remove action/object anchors placed later
+        # in the planner prompt, rejecting valid photos and triggering topic graphics.
         visual_text = re.sub(
             r"\s+", " ", _english_visual_prompt(narration, visual_prompt)
-        ).strip()[:220]
+        ).strip()[:1050]
         # Keep the primary VQA request deliberately short. Retry once with simpler
         # wording when Workers AI returns an empty or unparseable answer.
         # Moondream is more reliable when the comparison target is an explicit
         # English visual description. Bengali narration remains supporting context;
         # do not make the vision model infer the scene from Bengali text alone.
-        comparison_text = visual_text or narration_text
+        # Keep the model question short; the evidence validator below uses full visual_text.
+        visual_text, comparison_text = _scene_visual_review_texts(narration, visual_prompt)
+        comparison_text = comparison_text or narration_text
         # Ask for the visible content description as well as the decision. The
         # rejected description is fed into the next image-generation attempt;
         # a bare MATCH/MISMATCH answer leaves that recovery prompt uninformed.
