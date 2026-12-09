@@ -3756,7 +3756,7 @@ def _scene_description_supports_visual_prompt(visual_prompt: str, description: s
 def _scene_visual_review_texts(narration: str, visual_prompt: Optional[str] = None):
     """Return full bounded evidence text and a short model-facing comparison excerpt."""
     evidence_text = re.sub(
-        r"\\s+", " ", _english_visual_prompt(narration, visual_prompt)
+        r"\s+", " ", _english_visual_prompt(narration, visual_prompt)
     ).strip()[:1050]
     return evidence_text, evidence_text[:220]
 
