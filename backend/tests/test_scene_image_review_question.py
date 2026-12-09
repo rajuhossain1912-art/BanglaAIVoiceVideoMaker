@@ -4,6 +4,23 @@ from backend import app as video_app
 
 
 class SceneImageReviewQuestionTests(unittest.TestCase):
+    def test_full_prompt_evidence_survives_short_model_excerpt(self):
+        planner = (
+            "A Bangladeshi adult in a documentary setting "
+            + "with natural light and realistic details " * 8
+            + "walking along a rural village path"
+        )
+        evidence_text, model_excerpt = video_app._scene_visual_review_texts(
+            "একটি সাধারণ অনুপ্রেরণামূলক বক্তব্য", planner
+        )
+
+        self.assertIn("walking along a rural village path", evidence_text)
+        self.assertNotIn("walking along a rural village path", model_excerpt)
+        accepted, reason = video_app._scene_description_supports_visual_prompt(
+            evidence_text, "A man walking along a rural village path"
+        )
+        self.assertTrue(accepted, reason)
+
     def test_photo_review_requires_direct_subject_and_action_evidence(self):
         question = video_app._scene_image_review_question(
             "A student reading a book at a desk",
