@@ -4,6 +4,14 @@ from backend import app as video_app
 
 
 class SceneImageReviewQuestionTests(unittest.TestCase):
+    def test_action_anchor_matching_ignores_substrings_inside_other_words(self):
+        accepted, reason = video_app._scene_description_supports_visual_prompt(
+            "A student reading a book at a desk in an educational setting for "
+            "understanding and natural light.",
+            "A student reading a book at a desk",
+        )
+        self.assertTrue(accepted, reason)
+
     def test_full_prompt_evidence_survives_short_model_excerpt(self):
         planner = (
             "A Bangladeshi adult in a documentary setting "
