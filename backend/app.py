@@ -268,6 +268,20 @@ def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 7
     audio_parts = []
     selected_voices = []
     selected_styles = []
+    # Exact ordered request metadata is diagnostic only; independent ASR must
+    # still confirm the resulting audio before publication can be allowed.
+    speech_manifest = []
+    for chunk in chunks:
+        language, text = chunk[:2]
+        speech_manifest.append({
+            "language": language,
+            "text": text,
+            "voice": chunk[2] if len(chunk) == 3 else None,
+            "expected_words": _expected_tts_word_count(text),
+        })
+    (folder / "speech-manifest.json").write_text(
+        json.dumps(speech_manifest, ensure_ascii=False), encoding="utf-8"
+    )
 
     for index, chunk in enumerate(chunks):
         language, text = chunk[:2]
@@ -5119,9 +5133,27 @@ def _audio_token_diagnostics_report(audio_verification):
             if isinstance(parts, list) and parts:
                 report += "বাক্যভিত্তিক অডিও পরীক্ষা: "
                 report += "। ".join(
-                    f"অংশ {int(item.get('index', 0))}: {int(item.get('words', 0))}টি শব্দ, "
-                    f"{int(item.get('characters', 0))} অক্ষর শনাক্ত; Whisper শুনেছে: "
-                    f"{str(item.get('transcript_preview') or '')[:240]}"
+                    (
+                        f"অংশ {int(item.get('index', 0))}: "
+                        + (
+                            f"মূল {int(item.get('expected_words'))}টি শব্দের বিপরীতে "
+                            if isinstance(item.get("expected_words"), int) else ""
+                        )
+                        + f"Whisper {int(item.get('words', 0))}টি শব্দ শনাক্ত করেছে"
+                        + (
+                            f", শব্দ-মিল {float(item.get('similarity')) * 100:.1f} শতাংশ"
+                            if isinstance(item.get("similarity"), (int, float)) else ""
+                        )
+                        + (
+                            f", অনুপস্থিত {int(item.get('missing_tokens'))}টি ও অতিরিক্ত {int(item.get('extra_tokens'))}টি"
+                            if isinstance(item.get("missing_tokens"), int) and isinstance(item.get("extra_tokens"), int) else ""
+                        )
+                        + (
+                            "; পাঠানো লেখা: " + str(item.get("expected_preview") or "")[:180]
+                            if item.get("expected_preview") else ""
+                        )
+                        + "; Whisper শুনেছে: " + str(item.get("transcript_preview") or "")[:180]
+                    )
                     for item in parts if isinstance(item, dict)
                 ) + "। "
         elif status in ("failed", "skipped"):
@@ -5240,6 +5272,12 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
     transcripts = []
     word_timestamps = []
     segment_diagnostics = []
+    try:
+        manifest = json.loads((root / "speech-manifest.json").read_text(encoding="utf-8"))
+        if not isinstance(manifest, list):
+            manifest = []
+    except (OSError, ValueError, TypeError):
+        manifest = []
     cursor = 0.0
     total_words = 0
     for index, part in enumerate(parts):
@@ -5266,8 +5304,25 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
         metadata = details.get("transcription_info")
         if isinstance(metadata, list) and metadata and isinstance(metadata[0], dict):
             total_words += int(metadata[0].get("word_count") or 0)
+        manifest_item = (
+            manifest[index]
+            if index < len(manifest) and isinstance(manifest[index], dict)
+            else {}
+        )
+        expected_text = str(manifest_item.get("text") or "").strip()
+        segment_comparison = (
+            _compare_script_transcript(expected_text, text) if expected_text else {}
+        )
         segment_diagnostics.append({
             "index": index + 1,
+            "language": str(manifest_item.get("language") or ""),
+            "voice": str(manifest_item.get("voice") or ""),
+            "expected_words": manifest_item.get("expected_words"),
+            "expected_preview": expected_text[:240],
+            "similarity": segment_comparison.get("similarity"),
+            "character_similarity": segment_comparison.get("character_similarity"),
+            "missing_tokens": segment_comparison.get("missing_tokens"),
+            "extra_tokens": segment_comparison.get("extra_tokens"),
             "characters": len(text),
             "words": len(re.findall(r"\S+", text)),
             "duration": round(segment_duration, 2),

@@ -110,6 +110,13 @@ class AudioPreflightTests(unittest.TestCase):
             root = Path(temporary)
             (root / "speech-0000.wav").write_bytes(b"audio-one")
             (root / "speech-0001.wav").write_bytes(b"audio-two")
+            (root / "speech-manifest.json").write_text(
+                __import__("json").dumps([
+                    {"language": "bn", "text": "প্রথম বাক্য", "voice": "bn-BD-PradeepNeural", "expected_words": 2},
+                    {"language": "bn", "text": "দ্বিতীয় বাক্য", "voice": "bn-BD-PradeepNeural", "expected_words": 2},
+                ], ensure_ascii=False),
+                encoding="utf-8",
+            )
             responses = [
                 {
                     "text": "প্রথম বাক্য",
@@ -133,6 +140,11 @@ class AudioPreflightTests(unittest.TestCase):
         self.assertEqual([item["characters"] for item in result["segment_diagnostics"]], [11, 14])
         self.assertEqual([item["words"] for item in result["segment_diagnostics"]], [2, 2])
         self.assertEqual(result["segment_diagnostics"][0]["transcript_preview"], "প্রথম বাক্য")
+        self.assertEqual(result["segment_diagnostics"][0]["expected_preview"], "প্রথম বাক্য")
+        self.assertEqual(result["segment_diagnostics"][0]["similarity"], 1.0)
+        self.assertEqual(result["segment_diagnostics"][0]["missing_tokens"], 0)
+        self.assertEqual(result["segment_diagnostics"][0]["extra_tokens"], 0)
+        self.assertEqual(result["segment_diagnostics"][0]["voice"], "bn-BD-PradeepNeural")
         self.assertEqual(transcribe.call_count, 2)
 
     def test_audio_report_includes_sentence_level_transcripts(self):
@@ -148,6 +160,11 @@ class AudioPreflightTests(unittest.TestCase):
                         "index": 1,
                         "words": 5,
                         "characters": 28,
+                        "expected_words": 6,
+                        "expected_preview": "মূল প্রথম বাক্য",
+                        "similarity": 0.83,
+                        "missing_tokens": 1,
+                        "extra_tokens": 0,
                         "transcript_preview": "প্রথম বাক্য ঠিকমতো শোনা গেছে",
                     },
                     {
@@ -160,9 +177,12 @@ class AudioPreflightTests(unittest.TestCase):
             },
         })
         self.assertIn("বাক্যভিত্তিক অডিও পরীক্ষা", report)
-        self.assertIn("অংশ 1: 5টি শব্দ", report)
+        self.assertIn("Whisper 5টি শব্দ শনাক্ত করেছে", report)
         self.assertIn("প্রথম বাক্য ঠিকমতো শোনা গেছে", report)
-        self.assertIn("অংশ 2: 1টি শব্দ", report)
+        self.assertIn("মূল 6টি শব্দের বিপরীতে", report)
+        self.assertIn("শব্দ-মিল 83.0 শতাংশ", report)
+        self.assertIn("পাঠানো লেখা: মূল প্রথম বাক্য", report)
+        self.assertIn("অংশ 2: Whisper 1টি শব্দ শনাক্ত করেছে", report)
 
     def test_segment_transcription_skips_unbounded_number_of_parts(self):
         import tempfile
