@@ -3415,15 +3415,31 @@ def _split_script_into_scenes(script: str, max_scenes: Optional[int] = None, tar
 
         for sentence in sentences:
             words = sentence.split()
-            if len(words) > max_sentence_words:
-                flush_current()
-                for offset in range(0, len(words), max_sentence_words):
-                    chunks.append(" ".join(words[offset:offset + max_sentence_words]))
-                continue
-            if current_sentences and current_word_count + len(words) > max_sentence_words:
-                flush_current()
-            current_sentences.append(sentence)
-            current_word_count += len(words)
+            # When a long Bengali sentence contains a natural comma pause,
+            # split at that clause boundary instead of cutting the final verb
+            # or leaving a one-word scene such as "যায়।" by itself.
+            clauses = (
+                [part.strip() for part in re.split(r"(?<=[,，])\\s+", sentence) if part.strip()]
+                if len(words) > max_sentence_words else [sentence]
+            )
+            for clause in clauses:
+                clause_words = clause.split()
+                if len(clause_words) > max_sentence_words:
+                    flush_current()
+                    pieces = [
+                        clause_words[offset:offset + max_sentence_words]
+                        for offset in range(0, len(clause_words), max_sentence_words)
+                    ]
+                    # Keep a short trailing fragment attached to its preceding
+                    # words; it rarely carries enough context to form a scene.
+                    if len(pieces) > 1 and len(pieces[-1]) < 4:
+                        pieces[-2].extend(pieces.pop())
+                    chunks.extend(" ".join(piece) for piece in pieces)
+                    continue
+                if current_sentences and current_word_count + len(clause_words) > max_sentence_words:
+                    flush_current()
+                current_sentences.append(clause)
+                current_word_count += len(clause_words)
         flush_current()
 
     if not chunks:
