@@ -27,6 +27,25 @@ class SceneIntervalDiagnosticsTests(unittest.TestCase):
         self.assertFalse(result["warning"])
 
 
+    def test_long_bengali_sentence_splits_at_clause_boundary_not_final_word(self):
+        script = "বৃষ্টির পর যেমন আকাশ পরিষ্কার হয়, তেমনি কঠিন সময় পার হলেই জীবনে নতুন সম্ভাবনার দরজা খুলে যায়।"
+        scenes = video_app._split_script_into_scenes(script, target_words=8)
+        self.assertGreaterEqual(len(scenes), 2)
+        self.assertTrue(any(scene.endswith("যায়।") for scene in scenes))
+        self.assertFalse(any(scene.strip() == "যায়।" for scene in scenes))
+        self.assertEqual(
+            [word for scene in scenes for word in scene.split()],
+            script.split(),
+        )
+
+    def test_long_sentence_without_clause_boundary_keeps_short_tail_with_context(self):
+        words = [f"শব্দ{i}" for i in range(19)]
+        script = " ".join(words) + "।"
+        scenes = video_app._split_script_into_scenes(script, target_words=8)
+        self.assertGreaterEqual(len(scenes), 1)
+        self.assertFalse(any(len(scene.split()) < 4 for scene in scenes))
+        self.assertEqual([word for scene in scenes for word in scene.split()], script.split())
+
     def test_visual_scene_count_tracks_selected_interval_for_short_video(self):
         scenes = ["আসসালামু আলাইকুম এটি বাংলা ভিডিও তৈরির পরীক্ষা"]
         result = video_app._visual_scenes_for_interval(scenes, 5.1, 3, 32)
