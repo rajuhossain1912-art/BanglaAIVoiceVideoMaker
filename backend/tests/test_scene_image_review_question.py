@@ -66,6 +66,27 @@ class SceneImageReviewQuestionTests(unittest.TestCase):
         self.assertIn("does not mention agriculture", question)
         self.assertIn("MUST return match false", question)
 
+    def test_accepts_static_sky_scene_when_planned_objects_are_visible(self):
+        planned = "A clear blue sky with soft white clouds and sunlight"
+        visible = "Soft white clouds against a clear blue sky with sunlight"
+        ok, reason = video_app._scene_description_supports_visual_prompt(planned, visible)
+        self.assertTrue(ok)
+        self.assertEqual(reason, "planned_static_subject_has_visible_object_support")
+
+    def test_rejects_static_sky_scene_when_clouds_are_missing(self):
+        planned = "A clear blue sky with soft white clouds"
+        visible = "A purple mountain range beneath a yellow sun"
+        ok, reason = video_app._scene_description_supports_visual_prompt(planned, visible)
+        self.assertFalse(ok)
+        self.assertEqual(reason, "visible_description_missing_planned_subject_or_object")
+
+    def test_rejects_generic_prompt_even_when_caption_has_objects(self):
+        planned = "A realistic educational scene in Bangladesh"
+        visible = "A person walking along a rural road"
+        ok, reason = video_app._scene_description_supports_visual_prompt(planned, visible)
+        self.assertFalse(ok)
+        self.assertEqual(reason, "planned_visual_prompt_has_no_supported_action_anchor")
+
 
 if __name__ == "__main__":
     unittest.main()

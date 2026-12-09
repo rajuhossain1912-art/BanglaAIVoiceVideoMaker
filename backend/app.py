@@ -3661,48 +3661,52 @@ def _scene_image_review_question(comparison_text: str, narration_text: str, imag
 
 
 def _scene_description_supports_visual_prompt(visual_prompt: str, description: str):
-    """Fail closed when a caption contradicts the planned visible action."""
+    """Require matching visible actions when present, or matching objects for static scenes."""
     prompt = re.sub(r"\s+", " ", str(visual_prompt or "")).casefold()
     caption = re.sub(r"\s+", " ", str(description or "")).casefold()
     if not prompt or not caption:
         return False, "missing_visual_prompt_or_description"
+
     action_groups = {
         "standing": ("standing", "stand", "stands", "upright"),
         "walking": ("walking", "walk", "walks", "trekking", "hiking"),
-        "gripping": ("gripping", "grip", "holding", "holds", "hold"),
-        "planting": ("planting", "plant", "plants", "sapling", "seedling"),
-        "writing": ("writing", "write", "writes", "taking notes", "notebook"),
-        "studying": ("studying", "study", "studies", "student", "reading notes"),
-        "reading": ("reading", "read", "reads"),
+        "climbing": ("climbing", "climb", "climbs", "ascending", "going up"),
+        "gripping": ("gripping", "grip", "holding", "holds", "hold", "carrying"),
+        "planting": ("planting", "plant", "plants", "sowing", "sows"),
+        "writing": ("writing", "write", "writes", "taking notes", "scribbling"),
+        "studying": ("studying", "study", "studies", "learning", "practicing", "practice"),
+        "reading": ("reading", "read", "reads", "looking at a book"),
         "sitting": ("sitting", "sit", "sits", "seated", "cross-legged"),
+        "repairing": ("repairing", "repair", "fixing", "mending", "restoring"),
         "carving": ("carving", "carve", "carves", "whittling"),
         "sorting": ("sorting", "sort", "sorts", "organizing"),
-        "working_tool": ("working on", "repairing", "crafting", "using a tool", "tool"),
+        "working_tool": ("working on", "crafting", "using a tool", "operating a tool"),
+        "looking": ("looking at", "looking over", "observing", "watching", "facing"),
+        "flying": ("flying", "in flight", "soaring"),
+        "raining": ("raining", "rainfall", "pouring rain"),
     }
-    planned = {name for name, terms in action_groups.items() if any(term in prompt for term in terms)}
-    if not planned:
-        # A generic planner prompt is not evidence that an image depicts the
-        # narration. Previously this path accepted any vision caption (including
-        # unrelated workshop/tool imagery) whenever no known action keyword
-        # appeared in the prompt. Fail closed and let the existing retry/review
-        # pipeline replace the image or block publication.
-        return False, "planned_visual_prompt_has_no_supported_action_anchor"
-    visible = {name for name, terms in action_groups.items() if any(term in caption for term in terms)}
-    if not planned.intersection(visible):
-        return False, "visible_description_does_not_support_planned_action"
-
-    # Action overlap alone is too weak: a person walking up stairs is not
-    # evidence for a scene planned around a village road. Require the key
-    # visible subject/object families named by the prompt as well.
     object_groups = {
         "path_or_road": ("village path", "dusty road", "road", "path", "trail", "track", "lane"),
+        "stairs_or_steps": ("stairs", "steps", "staircase"),
         "fallen_tree_obstacle": ("fallen tree", "tree trunk", "blocking the path", "blocked path", "obstacle", "log"),
-        "study_material": ("notebook", "practice sheet", "worksheet", "book", "reading notes", "marked paper", "paper"),
+        "study_material": ("notebook", "practice sheet", "worksheet", "book", "reading notes", "marked paper", "paper", "desk", "table"),
         "repair_item": ("ceramic pot", "pottery", "broken pot", "small tool", "metal object", "tool"),
-        "sky_weather": ("clear blue sky", "blue sky", "clouds", "cloud", "rainstorm", "rain", "sky", "sunlight", "sun"),
+        "sky": ("clear blue sky", "blue sky", "sky"),
+        "clouds": ("clouds", "cloud", "cumulus"),
+        "rain": ("rainstorm", "rain", "rainfall"),
+        "sun": ("sunlight", "sun"),
         "tree_foliage": ("leaves", "foliage", "large tree", "tree branches", "tree canopy", "tree"),
         "landscape": ("green valley", "valley", "hilltop", "horizon", "mountains", "mountain"),
         "planting_material": ("sapling", "seedling", "soil", "garden", "planting"),
+        "person": ("person", "man", "woman", "student", "farmer", "worker", "child", "people"),
+    }
+    planned_actions = {
+        name for name, terms in action_groups.items()
+        if any(term in prompt for term in terms)
+    }
+    visible_actions = {
+        name for name, terms in action_groups.items()
+        if any(term in caption for term in terms)
     }
     planned_objects = {
         name for name, terms in object_groups.items()
@@ -3712,24 +3716,41 @@ def _scene_description_supports_visual_prompt(visual_prompt: str, description: s
         name for name, terms in object_groups.items()
         if any(term in caption for term in terms)
     }
+
+    if not planned_actions:
+        # Static subjects such as sky, clouds, landscape, or a named object
+        # have no verb to compare. Accept only when every planned object family
+        # is explicitly visible; generic prompts still fail closed.
+        if not planned_objects:
+            return False, "planned_visual_prompt_has_no_supported_action_anchor"
+        missing_objects = planned_objects - visible_objects
+        if missing_objects:
+            return False, "visible_description_missing_planned_subject_or_object"
+        return True, "planned_static_subject_has_visible_object_support"
+
+    if not planned_actions.intersection(visible_actions):
+        return False, "visible_description_does_not_support_planned_action"
+
+    # Shared action is insufficient when the scene's named objects differ.
     missing_objects = planned_objects - visible_objects
     if missing_objects:
         return False, "visible_description_missing_planned_subject_or_object"
 
     contradictions = {
-        "writing": {"reading", "sorting", "carving", "sitting"},
-        "planting": {"carving", "sorting", "reading", "sitting"},
+        "writing": {"reading", "sorting", "carving"},
+        "planting": {"carving", "sorting", "reading", "writing"},
         "walking": {"sitting", "carving", "sorting"},
         "standing": {"sitting", "carving", "sorting"},
         "reading": {"writing", "carving", "sorting"},
         "studying": {"carving", "sorting"},
         "carving": {"walking", "planting", "reading", "writing"},
         "sorting": {"walking", "planting", "reading", "writing"},
+        "repairing": {"walking", "planting", "reading", "writing"},
     }
-    for action in planned:
-        if visible.intersection(contradictions.get(action, set())):
+    for action in planned_actions:
+        if visible_actions.intersection(contradictions.get(action, set())):
             return False, "visible_description_contains_conflicting_action"
-    return True, "planned_action_has_visible_description_support"
+    return True, "planned_action_and_objects_have_visible_description_support"
 
 
 def _review_generated_image_against_scene(image_path: Path, narration: str, visual_prompt: Optional[str] = None, image_kind: str = "photo"):
@@ -5123,7 +5144,7 @@ def _audio_preflight_failure_reason(audio_verification):
             counts = f" মূল লেখার {missing}টি শব্দ অনুপস্থিত এবং {extra}টি অতিরিক্ত শব্দ শনাক্ত হয়েছে।"
         diagnostics = []
         transcript_preview = re.sub(
-            r"\\s+", " ", str(audio_verification.get("transcript_preview") or "")
+            r"\s+", " ", str(audio_verification.get("transcript_preview") or "")
         ).strip()
         if transcript_preview:
             diagnostics.append("Whisper অডিওতে যা শুনেছে: " + transcript_preview[:500] + "।")
