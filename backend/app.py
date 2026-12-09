@@ -3700,21 +3700,27 @@ def _scene_description_supports_visual_prompt(visual_prompt: str, description: s
         "planting_material": ("sapling", "seedling", "soil", "garden", "planting"),
         "person": ("person", "man", "woman", "student", "farmer", "worker", "child", "people"),
     }
+    def contains_phrase(text, phrase):
+        # Match complete English words/phrases; substring checks misread
+        # "understanding" as "standing" and create false action requirements.
+        pattern = r"(?<![a-z])" + re.escape(phrase) + r"(?![a-z])"
+        return re.search(pattern, text) is not None
+
     planned_actions = {
         name for name, terms in action_groups.items()
-        if any(term in prompt for term in terms)
+        if any(contains_phrase(prompt, term) for term in terms)
     }
     visible_actions = {
         name for name, terms in action_groups.items()
-        if any(term in caption for term in terms)
+        if any(contains_phrase(caption, term) for term in terms)
     }
     planned_objects = {
         name for name, terms in object_groups.items()
-        if any(term in prompt for term in terms)
+        if any(contains_phrase(prompt, term) for term in terms)
     }
     visible_objects = {
         name for name, terms in object_groups.items()
-        if any(term in caption for term in terms)
+        if any(contains_phrase(caption, term) for term in terms)
     }
 
     if not planned_actions:
