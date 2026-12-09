@@ -177,12 +177,12 @@ class AudioPreflightTests(unittest.TestCase):
             },
         })
         self.assertIn("বাক্যভিত্তিক অডিও পরীক্ষা", report)
-        self.assertIn("অংশ 1: 5টি শব্দ", report)
+        self.assertIn("Whisper 5টি শব্দ শনাক্ত করেছে", report)
         self.assertIn("প্রথম বাক্য ঠিকমতো শোনা গেছে", report)
         self.assertIn("মূল 6টি শব্দের বিপরীতে", report)
         self.assertIn("শব্দ-মিল 83.0 শতাংশ", report)
         self.assertIn("পাঠানো লেখা: মূল প্রথম বাক্য", report)
-        self.assertIn("অংশ 2: 1টি শব্দ", report)
+        self.assertIn("অংশ 2: Whisper 1টি শব্দ শনাক্ত করেছে", report)
 
     def test_segment_transcription_skips_unbounded_number_of_parts(self):
         import tempfile
