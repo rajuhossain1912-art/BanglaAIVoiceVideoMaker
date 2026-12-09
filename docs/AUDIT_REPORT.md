@@ -5726,6 +5726,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-09T04:38:03.241Z
+- Branch: `main`
+- Push range: `9d397ce66083b6daee0d0cb6d86d10cbca615be5` → `735e6f87e0695c1b6d11b1a2f74de99ada9526a9`
+- Pushed by: rajuhossain1912-art
+- Commit: [735e6f87e069](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/735e6f87e0695c1b6d11b1a2f74de99ada9526a9) — Require scene subject and object evidence in image review (#122)
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_scene_image_review_question.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
