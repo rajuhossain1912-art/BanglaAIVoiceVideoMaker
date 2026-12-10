@@ -90,6 +90,7 @@ IMAGE_SEARCH_CACHE_MAX_ENTRIES = 128
 _IMAGE_SEARCH_CACHE = {}
 _IMAGE_SEARCH_CACHE_LOCK = threading.Lock()
 _IMAGE_REVIEW_QUOTA_EXHAUSTED = False
+_IMAGE_REVIEW_RATE_LIMIT_UNTIL = 0.0
 _IMAGE_REVIEW_QUOTA_LOCK = threading.Lock()
 WORK_DIR = Path(os.getenv("WORK_DIR", "/tmp/bangla-video-jobs"))
 WORK_DIR.mkdir(parents=True, exist_ok=True)
@@ -3799,16 +3800,39 @@ def _scene_visual_review_texts(narration: str, visual_prompt: Optional[str] = No
     return evidence_text, evidence_text[:220]
 
 
+def _is_cloudflare_daily_ai_quota_exhausted(response_body: str):
+    """Return true only for explicit daily-allocation exhaustion, not every HTTP 429."""
+    body = str(response_body or "").lower()
+    return (
+        "used up your daily free allocation" in body
+        or ("daily free allocation" in body and "neurons" in body)
+        or ("daily quota" in body and ("exhaust" in body or "exceeded" in body))
+    )
+
+
+def _image_review_retry_after_seconds(headers):
+    """Bound provider Retry-After hints; use a conservative default when absent."""
+    try:
+        value = float((headers or {}).get("Retry-After", 60))
+    except (TypeError, ValueError):
+        value = 60
+    return max(30, min(300, int(value)))
+
+
 def _review_generated_image_against_scene(image_path: Path, narration: str, visual_prompt: Optional[str] = None, image_kind: str = "photo"):
     """Ask Moondream to inspect a generated image and judge whether it depicts this narration."""
-    global _IMAGE_REVIEW_QUOTA_EXHAUSTED
+    global _IMAGE_REVIEW_QUOTA_EXHAUSTED, _IMAGE_REVIEW_RATE_LIMIT_UNTIL
     account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
     api_token = os.getenv("CLOUDFLARE_AI_API_TOKEN", os.getenv("CLOUDFLARE_API_TOKEN", "")).strip()
     if not account_id or not api_token or not image_path or not image_path.is_file():
         return None
     with _IMAGE_REVIEW_QUOTA_LOCK:
         if _IMAGE_REVIEW_QUOTA_EXHAUSTED:
-            print("IMAGE_REVIEW skipped reason=quota_exhausted_for_process", flush=True)
+            print("IMAGE_REVIEW skipped reason=daily_quota_exhausted_for_process", flush=True)
+            return None
+        if _IMAGE_REVIEW_RATE_LIMIT_UNTIL > time.time():
+            remaining = int(_IMAGE_REVIEW_RATE_LIMIT_UNTIL - time.time())
+            print(f"IMAGE_REVIEW skipped reason=temporary_rate_limit remaining_seconds={remaining}", flush=True)
             return None
     model = os.getenv("CLOUDFLARE_VISION_REVIEW_MODEL", "@cf/moondream/moondream3.1-9B-A2B").strip()
     try:
@@ -3923,9 +3947,20 @@ def _review_generated_image_against_scene(image_path: Path, narration: str, visu
         except Exception:
             detail = ""
         if exc.code == 429:
-            with _IMAGE_REVIEW_QUOTA_LOCK:
-                _IMAGE_REVIEW_QUOTA_EXHAUSTED = True
-            print("IMAGE_REVIEW circuit_breaker=enabled reason=http_429", flush=True)
+            if _is_cloudflare_daily_ai_quota_exhausted(detail):
+                with _IMAGE_REVIEW_QUOTA_LOCK:
+                    _IMAGE_REVIEW_QUOTA_EXHAUSTED = True
+                print("IMAGE_REVIEW circuit_breaker=enabled reason=daily_quota_exhausted", flush=True)
+            else:
+                cooldown = _image_review_retry_after_seconds(exc.headers)
+                with _IMAGE_REVIEW_QUOTA_LOCK:
+                    _IMAGE_REVIEW_RATE_LIMIT_UNTIL = max(
+                        _IMAGE_REVIEW_RATE_LIMIT_UNTIL, time.time() + cooldown
+                    )
+                print(
+                    f"IMAGE_REVIEW circuit_breaker=temporary reason=rate_limited cooldown_seconds={cooldown}",
+                    flush=True,
+                )
         print(
             f"IMAGE_REVIEW unavailable model={model} http_status={exc.code} "
             f"reason={str(exc.reason)[:90]} detail={detail[:220]}",
