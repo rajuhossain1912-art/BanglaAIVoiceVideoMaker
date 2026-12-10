@@ -40,7 +40,10 @@ class PublicImageSearchCooldownTests(unittest.TestCase):
 
     def test_openverse_is_not_called_during_provider_cooldown(self):
         video_app.IMAGE_PROVIDER_COOLDOWN_UNTIL["Openverse-Search"] = 2000.0
-        with patch.object(video_app.urllib.request, "urlopen") as urlopen:
+        with (
+            patch.object(video_app.time, "time", return_value=1000.0),
+            patch.object(video_app.urllib.request, "urlopen") as urlopen,
+        ):
             image, credit = video_app.find_openverse_image(
                 "A student reading a book", __import__("pathlib").Path("/tmp")
             )
@@ -50,7 +53,10 @@ class PublicImageSearchCooldownTests(unittest.TestCase):
 
     def test_wikimedia_is_not_called_during_provider_cooldown(self):
         video_app.IMAGE_PROVIDER_COOLDOWN_UNTIL["Wikimedia-Commons-Search"] = 2000.0
-        with patch.object(video_app.urllib.request, "urlopen") as urlopen:
+        with (
+            patch.object(video_app.time, "time", return_value=1000.0),
+            patch.object(video_app.urllib.request, "urlopen") as urlopen,
+        ):
             image, credit = video_app.find_contextual_image(
                 "A student reading a book", __import__("pathlib").Path("/tmp")
             )
