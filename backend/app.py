@@ -1868,6 +1868,14 @@ def find_openverse_image(script: str, folder: Path, model_visual_prompt: Optiona
                         IMAGE_PROVIDER_COOLDOWN_UNTIL[provider_key] = time.time() + 180
                     print("IMAGE_SEARCH cooldown provider=Openverse seconds=180 reason=timeout", flush=True)
                     break
+                if isinstance(exc, urllib.error.HTTPError) and exc.code in (401, 402, 403, 429):
+                    cooldown = _set_image_search_provider_cooldown(provider_key, exc, detail)
+                    print(
+                        f"IMAGE_SEARCH cooldown provider=Openverse seconds={cooldown} "
+                        f"reason=http_{exc.code}",
+                        flush=True,
+                    )
+                    break
                 continue
         for item in query_results:
             identity = str(item.get("id") or item.get("url") or item.get("thumbnail") or "")
@@ -1909,6 +1917,16 @@ def find_contextual_image(script: str, folder: Path, model_visual_prompt: Option
     keywords = _image_keywords(script, model_visual_prompt)
     if not keywords:
         return None, ""
+    provider_key = "Wikimedia-Commons-Search"
+    with IMAGE_PROVIDER_COOLDOWN_LOCK:
+        cooldown_until = IMAGE_PROVIDER_COOLDOWN_UNTIL.get(provider_key, 0)
+    if cooldown_until > time.time():
+        print(
+            f"IMAGE_SEARCH skipped=Wikimedia reason=cooldown "
+            f"remaining_seconds={int(cooldown_until - time.time())}",
+            flush=True,
+        )
+        return None, ""
     pages_by_id = {}
     for query in _image_search_query_variants(keywords):
         query_pages = _image_search_cache_get("wikimedia", query)
@@ -1934,6 +1952,14 @@ def find_contextual_image(script: str, folder: Path, model_visual_prompt: Option
                 if isinstance(exc, urllib.error.HTTPError):
                     detail = f"HTTP {exc.code}: {detail}"
                 print(f"IMAGE_SEARCH wikimedia_failed query={query[:70]} error={type(exc).__name__}: {detail}", flush=True)
+                if isinstance(exc, urllib.error.HTTPError) and exc.code in (401, 402, 403, 429):
+                    cooldown = _set_image_search_provider_cooldown(provider_key, exc, detail)
+                    print(
+                        f"IMAGE_SEARCH cooldown provider=Wikimedia seconds={cooldown} "
+                        f"reason=http_{exc.code}",
+                        flush=True,
+                    )
+                    break
                 continue
         for page_id, page in query_pages.items():
             pages_by_id.setdefault(str(page_id), page)
@@ -2825,6 +2851,16 @@ def _image_provider_cooldown_seconds(error=None, response_detail=""):
     if error is None:
         return 90
     return 60
+
+def _set_image_search_provider_cooldown(provider_key: str, error=None, response_detail=""):
+    """Apply a bounded provider cooldown after public image search auth/quota/rate failures."""
+    seconds = _image_provider_cooldown_seconds(error, response_detail)
+    with IMAGE_PROVIDER_COOLDOWN_LOCK:
+        IMAGE_PROVIDER_COOLDOWN_UNTIL[provider_key] = max(
+            IMAGE_PROVIDER_COOLDOWN_UNTIL.get(provider_key, 0),
+            time.time() + seconds,
+        )
+    return seconds
 
 
 def _decode_cloudflare_image_response(image_bytes: bytes, content_type: str = ""):
