@@ -1918,19 +1918,19 @@ def find_contextual_image(script: str, folder: Path, model_visual_prompt: Option
     if not keywords:
         return None, ""
     provider_key = "Wikimedia-Commons-Search"
-    with IMAGE_PROVIDER_COOLDOWN_LOCK:
-        cooldown_until = IMAGE_PROVIDER_COOLDOWN_UNTIL.get(provider_key, 0)
-    if cooldown_until > time.time():
-        print(
-            f"IMAGE_SEARCH skipped=Wikimedia reason=cooldown "
-            f"remaining_seconds={int(cooldown_until - time.time())}",
-            flush=True,
-        )
-        return None, ""
     pages_by_id = {}
     for query in _image_search_query_variants(keywords):
         query_pages = _image_search_cache_get("wikimedia", query)
         if query_pages is None:
+            with IMAGE_PROVIDER_COOLDOWN_LOCK:
+                cooldown_until = IMAGE_PROVIDER_COOLDOWN_UNTIL.get(provider_key, 0)
+            if cooldown_until > time.time():
+                print(
+                    f"IMAGE_SEARCH skipped=Wikimedia reason=cooldown "
+                    f"remaining_seconds={int(cooldown_until - time.time())}",
+                    flush=True,
+                )
+                break
             params = urllib.parse.urlencode({
                 "action": "query", "generator": "search",
                 "gsrsearch": "filetype:bitmap " + query,
