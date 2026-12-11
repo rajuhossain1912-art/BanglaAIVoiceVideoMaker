@@ -6217,6 +6217,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-11T17:20:37.544Z
+- Branch: `main`
+- Push range: `de378ef725ffa24fc945991593e48468cef6060c` → `793dcc5c041752605257548daaebb4919ed30e30`
+- Pushed by: rajuhossain1912-art
+- Commit: [793dcc5c0417](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/793dcc5c041752605257548daaebb4919ed30e30) — Improve AI topic summaries for long narration (#129)
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_scene_interval_diagnostics.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
