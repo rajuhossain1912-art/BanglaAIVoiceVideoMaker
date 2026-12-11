@@ -6147,6 +6147,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-11T17:13:50.080Z
+- Branch: `main`
+- Push range: `7ba4d88342925f230b4fae610f563d92dcc8b478` → `de378ef725ffa24fc945991593e48468cef6060c`
+- Pushed by: rajuhossain1912-art
+- Commit: [de378ef725ff](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/de378ef725ffa24fc945991593e48468cef6060c) — Cooldown public image search providers after rate limits
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_public_image_search_cooldowns.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
