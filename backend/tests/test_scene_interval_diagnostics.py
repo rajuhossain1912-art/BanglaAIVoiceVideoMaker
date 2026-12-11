@@ -294,3 +294,41 @@ class SceneIntervalDiagnosticsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_ai_brain_replaces_short_scene_fragment_with_complete_topic_sentence(self):
+        script = (
+            "জীবনে সফল হতে হলে কখনো হাল ছেড়ে দেওয়া যাবে না। পথে বাধা আসবে, "
+            "মানুষ সমালোচনা করবে, কখনো ব্যর্থতা আসবে। বৃষ্টির পর যেমন আকাশ পরিষ্কার হয়, "
+            "তেমনি কঠিন সময় পার হলেই জীবনে নতুন সম্ভাবনার দরজা খুলে যায়।"
+        )
+        result = video_app._parse_video_brain_response(
+            json.dumps({
+                "language": "bn",
+                "topic": "বৃষ্টির পর",
+                "content_type": "inspirational",
+                "tone": "encouraging",
+                "audience": "general audience",
+                "visual_style": "documentary",
+                "research_needed": False,
+                "research_queries": [],
+            }, ensure_ascii=False),
+            script,
+        )
+        self.assertEqual(result["topic"], "জীবনে সফল হতে হলে কখনো হাল ছেড়ে দেওয়া যাবে না.")
+
+    def test_ai_brain_keeps_a_valid_short_topic_for_short_scripts(self):
+        result = video_app._parse_video_brain_response(
+            json.dumps({
+                "language": "bn",
+                "topic": "ঈদ",
+                "content_type": "other",
+                "tone": "warm",
+                "audience": "general",
+                "visual_style": "documentary",
+                "research_needed": False,
+                "research_queries": [],
+            }, ensure_ascii=False),
+            "ঈদ",
+        )
+        self.assertEqual(result["topic"], "ঈদ")
