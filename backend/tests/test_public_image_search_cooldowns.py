@@ -55,6 +55,7 @@ class PublicImageSearchCooldownTests(unittest.TestCase):
         video_app.IMAGE_PROVIDER_COOLDOWN_UNTIL["Wikimedia-Commons-Search"] = 2000.0
         with (
             patch.object(video_app.time, "time", return_value=1000.0),
+            patch.object(video_app, "find_openverse_image", return_value=(None, "")),
             patch.object(video_app.urllib.request, "urlopen") as urlopen,
         ):
             image, credit = video_app.find_contextual_image(
