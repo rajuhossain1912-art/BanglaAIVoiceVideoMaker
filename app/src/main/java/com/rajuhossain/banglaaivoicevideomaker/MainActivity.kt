@@ -1000,6 +1000,7 @@ private fun VoiceChoiceRow(
 }
 
 private suspend fun playVoicePreview(
+    context: Context,
     baseUrl: String,
     voiceId: String,
     onStatus: (String) -> Unit
@@ -1017,7 +1018,7 @@ private suspend fun playVoicePreview(
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                 .build()
         )
-        player.setDataSource(previewUrl, mapOf("Accept" to "audio/mpeg"))
+        player.setDataSource(context, Uri.parse(previewUrl), mapOf("Accept" to "audio/mpeg"))
         player.setOnPreparedListener {
             it.start()
             onStatus("নমুনা বাজছে: $voiceId")
@@ -1123,7 +1124,7 @@ private fun SettingsScreen(
                 accessibilityView.announceForAccessibility(previewStatus)
                 previewScope.launch {
                     try {
-                        activePreview = playVoicePreview(BuildConfig.API_BASE_URL.trim().trimEnd('/'), id) { message ->
+                        activePreview = playVoicePreview(context, BuildConfig.API_BASE_URL.trim().trimEnd('/'), id) { message ->
                             previewStatus = message
                             accessibilityView.announceForAccessibility(message)
                         }
