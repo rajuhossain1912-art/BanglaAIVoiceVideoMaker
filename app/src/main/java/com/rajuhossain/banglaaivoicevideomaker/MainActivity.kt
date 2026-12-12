@@ -1383,6 +1383,10 @@ private suspend fun awaitVideoJob(
 
 
 private fun createJob(context: Context, baseUrl: String, script: String, mode: String, audioUri: Uri?, cloneConsent: Boolean, captionOffset: Float, sceneInterval: Int, voiceMode: String, voice1: String, voice2: String): JSONObject {
+    // Route the user-selected slot voices into the legacy gender-specific fields too.
+    // Auto and single-gender synthesis read male_voice/female_voice; dual reads voice_1/voice_2.
+    val maleVoice = listOf(voice1, voice2).firstOrNull { it == "bn-BD-PradeepNeural" || it == "bn-IN-BashkarNeural" } ?: "bn-BD-PradeepNeural"
+    val femaleVoice = listOf(voice1, voice2).firstOrNull { it == "bn-BD-NabanitaNeural" || it == "bn-IN-TanishaaNeural" } ?: "bn-BD-NabanitaNeural"
     val boundary = "----BanglaAI" + UUID.randomUUID().toString()
     val connection = (URL(baseUrl + "/api/jobs").openConnection() as HttpURLConnection).apply {
         requestMethod = "POST"
@@ -1405,6 +1409,8 @@ private fun createJob(context: Context, baseUrl: String, script: String, mode: S
             field("caption_offset", captionOffset.toString())
             field("scene_interval", sceneInterval.toString())
             field("voice_mode", voiceMode)
+            field("male_voice", maleVoice)
+            field("female_voice", femaleVoice)
             field("voice_1_voice", voice1)
             field("voice_2_voice", voice2)
             if (mode in listOf("audio", "clone") && audioUri != null) {
