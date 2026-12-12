@@ -2432,6 +2432,18 @@ def _parse_video_brain_response(raw, script):
     language = str(data.get("language") or "").lower().strip()
     if language not in ("bn", "en", "mixed", "unknown"):
         language = "unknown"
+    # The AI planner may return "unknown" even when the supplied script is
+    # clearly Bengali, English, or mixed. Preserve the deterministic
+    # character-based language signal instead of downgrading known input.
+    if language == "unknown":
+        bn_chars = len(re.findall(r"[\u0980-\u09FF]", str(script or "")))
+        en_chars = len(re.findall(r"[A-Za-z]", str(script or "")))
+        language = (
+            "mixed" if bn_chars and en_chars
+            else "bn" if bn_chars
+            else "en" if en_chars
+            else "unknown"
+        )
     content_type = str(data.get("content_type") or "other").lower().strip()
     if content_type not in ("educational", "news", "story", "advertising", "inspirational", "documentary", "other"):
         content_type = "other"
