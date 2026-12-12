@@ -6331,6 +6331,16 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - `.github/workflows/pr-android-build.yml`
 - Result: **push recorded**; this is not a test or deployment success claim.
 
+
+### Source update — 2026-12-12T17:59:31.493Z
+- Branch: `main`
+- Push range: `6de0e4e63201c35cd1c329af2cfbeb5c7a91998d` → `4dc8683efcfef333f97b2a64b597f03ba6ee6373`
+- Pushed by: rajuhossain1912-art
+- Commit: [4dc8683efcfe](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/4dc8683efcfef333f97b2a64b597f03ba6ee6373) — Honor selected voices in automatic and single voice modes (#132)
+- Changed files:
+  - `app/src/main/java/com/rajuhossain/banglaaivoicevideomaker/MainActivity.kt`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
