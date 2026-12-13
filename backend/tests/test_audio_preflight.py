@@ -317,6 +317,41 @@ class AudioPreflightTests(unittest.TestCase):
         self.assertIn("পাঠানো লেখা: মূল প্রথম বাক্য", report)
         self.assertIn("অংশ 2: Whisper 1টি শব্দ শনাক্ত করেছে", report)
 
+    def test_segment_transcription_uses_each_manifest_language_hint(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "speech-0000.wav").write_bytes(b"audio-bn")
+            (root / "speech-0001.wav").write_bytes(b"audio-en")
+            (root / "speech-manifest.json").write_text(
+                json.dumps([
+                    {"language": "bn", "text": "বাংলা বাক্য", "expected_words": 2},
+                    {"language": "en", "text": "English sentence", "expected_words": 2},
+                ], ensure_ascii=False),
+                encoding="utf-8",
+            )
+            responses = [
+                {"text": "বাংলা বাক্য", "word_timestamps": [], "transcription_info": []},
+                {"text": "English sentence", "word_timestamps": [], "transcription_info": []},
+            ]
+            with patch.object(video_app, "duration_of", side_effect=[1.0, 1.0]):
+                with patch.object(
+                    video_app, "transcribe_uploaded_audio", side_effect=responses
+                ) as transcribe:
+                    result = video_app._transcribe_narration_segments(
+                        root, language_hint="bn"
+                    )
+
+        self.assertEqual(result["text"], "বাংলা বাক্য English sentence")
+        self.assertEqual(
+            [call.kwargs["language_hint"] for call in transcribe.call_args_list],
+            ["bn", "en"],
+        )
+
     def test_segment_transcription_skips_unbounded_number_of_parts(self):
         import tempfile
         from pathlib import Path

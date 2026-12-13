@@ -5523,11 +5523,19 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
     cursor = 0.0
     total_words = 0
     for index, part in enumerate(parts):
+        manifest_item = (
+            manifest[index]
+            if index < len(manifest) and isinstance(manifest[index], dict)
+            else {}
+        )
+        segment_language = manifest_item.get("language")
+        if segment_language not in ("bn", "en"):
+            segment_language = language_hint
         segment_duration = duration_of(part)
         segment_folder = root / "segment-audio-qc" / f"segment-{index + 1:02d}"
         details = transcribe_uploaded_audio(
             part, segment_folder, return_details=True,
-            language_hint=language_hint, vad_filter=False,
+            language_hint=segment_language, vad_filter=False,
         )
         text = re.sub(r"\s+", " ", str(details.get("text") or "")).strip()
         if not text:
@@ -5546,11 +5554,6 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
         metadata = details.get("transcription_info")
         if isinstance(metadata, list) and metadata and isinstance(metadata[0], dict):
             total_words += int(metadata[0].get("word_count") or 0)
-        manifest_item = (
-            manifest[index]
-            if index < len(manifest) and isinstance(manifest[index], dict)
-            else {}
-        )
         expected_text = str(manifest_item.get("text") or "").strip()
         segment_comparison = (
             _compare_script_transcript(expected_text, text) if expected_text else {}
