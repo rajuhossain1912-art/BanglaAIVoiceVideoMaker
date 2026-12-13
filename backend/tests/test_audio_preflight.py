@@ -337,6 +337,17 @@ class AudioPreflightTests(unittest.TestCase):
         self.assertEqual(result["segment_diagnostics"][0]["voice"], "bn-BD-PradeepNeural")
         self.assertEqual(transcribe.call_count, 2)
 
+    def test_audio_report_labels_exact_bengali_boundary_groups_as_diagnostic_only(self):
+        report = video_app._audio_token_diagnostics_report({
+            "matched_tokens": 2,
+            "missing_tokens": 2,
+            "extra_tokens": 3,
+            "boundary_exact_groups": 3,
+            "boundary_match_groups": 4,
+        })
+        self.assertIn("3টি গোষ্ঠীর অক্ষর-ক্রম হুবহু মিলেছে", report)
+        self.assertIn("সঠিক উচ্চারণ বা প্রকাশের অনুমতি নয়", report)
+
     def test_audio_report_includes_sentence_level_transcripts(self):
         report = video_app._audio_token_diagnostics_report({
             "matched_tokens": 4,
