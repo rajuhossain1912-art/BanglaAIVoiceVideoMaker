@@ -164,6 +164,43 @@ class AudioPreflightTests(unittest.TestCase):
         )
         self.assertFalse(decision["share_allowed"])
 
+    def test_bengali_split_word_boundary_alignment_is_diagnostic_only(self):
+        verification = video_app._compare_script_transcript(
+            "আমি বাংলাদেশে বসবাস করি",
+            "আমি বাংলা দেশে বসবাস করি",
+        )
+        self.assertEqual(verification["status"], "review_required")
+        self.assertGreaterEqual(verification["boundary_exact_groups"], 1)
+        self.assertGreaterEqual(verification["boundary_matched_expected_tokens"], 4)
+        # Boundary-aware diagnostics do not replace exact word verification.
+        self.assertNotEqual(verification["status"], "matched")
+
+    def test_bengali_boundary_alignment_does_not_hide_omitted_words(self):
+        verification = video_app._compare_script_transcript(
+            "আমি বাংলাদেশে বসবাস করি",
+            "আমি বাংলা দেশে করি",
+        )
+        self.assertGreater(verification["missing_tokens"], 0)
+        self.assertLess(
+            verification["boundary_matched_expected_tokens"],
+            verification["expected_tokens"],
+        )
+        decision = video_app._publication_gate_decision(
+            image_count=1,
+            semantic_review={"reviewed": 1, "unavailable": 0},
+            audio_verification=verification,
+            caption_alignment={
+                "status": "asr_word_timestamps",
+                "matched_word_timestamps": 4,
+                "script_word_count": 4,
+                "timing_integrity_passed": True,
+            },
+            subtitle_ocr={"status": "passed"},
+            scene_audit=[{"final_visual_status": "matched"}],
+            technical_ok=True,
+        )
+        self.assertFalse(decision["share_allowed"])
+
     def test_character_similarity_never_authorizes_publication(self):
         decision = video_app._publication_gate_decision(
             image_count=1,
