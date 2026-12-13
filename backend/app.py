@@ -1008,7 +1008,8 @@ def _clone_with_vakya(script: str, normalized: Path, space: str, timeout_seconds
     """Use the official IndicF5 Space; it requires the exact reference transcript."""
     from gradio_client import handle_file
     # Transcribe the user's own reference clip so IndicF5 receives its required
-    # prompt text instead of an empty string. This uses the already configured    # Cloudflare Whisper integration and does not retain the transcript separately.
+    # prompt text instead of an empty string. This uses the already configured
+    # Cloudflare Whisper integration and does not retain the transcript separately.
     reference_text = transcribe_uploaded_audio(normalized, normalized.parent)
     if not reference_text.strip():
         raise RuntimeError("IndicF5 reference transcript is empty")
@@ -2007,7 +2008,8 @@ def find_contextual_image(script: str, folder: Path, model_visual_prompt: Option
                         f"reason=http_{exc.code}",
                         flush=True,
                     )
-                    break                continue
+                    break
+                continue
         for page_id, page in query_pages.items():
             pages_by_id.setdefault(str(page_id), page)
     pages = list(pages_by_id.values())
@@ -3006,7 +3008,8 @@ def find_cloudflare_generated_image(script: str, folder: Path, model_visual_prom
                     "Content-Type": "application/json",
                     "Accept": "image/png, image/jpeg, application/octet-stream",
                     "User-Agent": "BanglaAIVoiceVideoMaker/0.8",
-                },                method="POST",
+                },
+                method="POST",
             )
             with urllib.request.urlopen(request, timeout=24) as response:
                 image_bytes = response.read(8 * 1024 * 1024 + 1)
@@ -4005,7 +4008,8 @@ def _review_generated_image_against_scene(image_path: Path, narration: str, visu
             review = _parse_scene_match_response(raw)
             # A bare MATCH/MISMATCH label cannot tell us what is visibly in the
             # image. Treat it as unavailable rather than rejecting or accepting
-            # a scene without evidence; the simpler second question may recover            # a useful caption, otherwise QA remains explicitly unverified.
+            # a scene without evidence; the simpler second question may recover
+            # a useful caption, otherwise QA remains explicitly unverified.
             if review and not str(review.get("description") or "").strip():
                 review = None
                 reason = "missing_visible_content_description"
@@ -5004,7 +5008,8 @@ def _extract_highlighted_word_crop(image: Image.Image):
     canvas = Image.new("L", (300, 120), 255)
     canvas.paste(
         highlighted,
-        ((300 - highlighted.width) // 2, (120 - highlighted.height) // 2),    )
+        ((300 - highlighted.width) // 2, (120 - highlighted.height) // 2),
+    )
     return canvas, bounds
 
 
@@ -6003,7 +6008,8 @@ def render(job_id: str, script: str, mode: str, audio_path: Optional[Path], capt
                         ):
                             preflight_audio_verification = retry_verification
                             narration_transcription = retry_transcription
-                            print(                                "NARRATION_TRANSCRIPTION retry=vad_selected "
+                            print(
+                                "NARRATION_TRANSCRIPTION retry=vad_selected "
                                 f"similarity={retry_score} "
                                 f"characters={len(retry_transcription.get('text') or '')}",
                                 flush=True,
@@ -7002,7 +7008,8 @@ def video_quality_report(job_id: str):
             ),
             (
                 "Whisper-এর স্পষ্ট শব্দ-সময় স্ক্রিপ্টের সঙ্গে মিলিয়ে ব্যবহার করা হয়েছে; স্বাধীন মানব যাচাই নয়।"
-                if caption_alignment.get("word_timestamps_from_asr")                else "শব্দ-পর্যায়ের সাবটাইটেল সময় অনুমাননির্ভর; ASR word timestamps ব্যবহার করা যায়নি।"
+                if caption_alignment.get("word_timestamps_from_asr")
+                else "শব্দ-পর্যায়ের সাবটাইটেল সময় অনুমাননির্ভর; ASR word timestamps ব্যবহার করা যায়নি।"
             ),
             "ছবির অর্থগত AI যাচাই কেবল নির্বাচিত নমুনায় করা হয়; সব ছবির শতভাগ নির্ভুলতা নিশ্চিত করে না।"
         ],
