@@ -5185,10 +5185,16 @@ def _diagnostic_bengali_boundary_alignment(expected, observed, max_group_tokens=
     moves = [[None] * (cols + 1) for _ in range(rows + 1)]
     for i in range(rows + 1):
         for j in range(cols + 1):
-            if i < rows and scores[i + 1][j] < scores[i][j]:
+            if i < rows and (
+                scores[i + 1][j] < scores[i][j]
+                or (scores[i + 1][j] == scores[i][j] and moves[i + 1][j] is None)
+            ):
                 scores[i + 1][j] = scores[i][j]
                 moves[i + 1][j] = (i, j, 0, 0, 0.0)
-            if j < cols and scores[i][j + 1] < scores[i][j]:
+            if j < cols and (
+                scores[i][j + 1] < scores[i][j]
+                or (scores[i][j + 1] == scores[i][j] and moves[i][j + 1] is None)
+            ):
                 scores[i][j + 1] = scores[i][j]
                 moves[i][j + 1] = (i, j, 0, 0, 0.0)
             if i >= rows or j >= cols:
