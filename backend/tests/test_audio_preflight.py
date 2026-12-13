@@ -175,6 +175,15 @@ class AudioPreflightTests(unittest.TestCase):
         # Boundary-aware diagnostics do not replace exact word verification.
         self.assertNotEqual(verification["status"], "matched")
 
+    def test_bengali_boundary_alignment_skips_inserted_asr_tokens(self):
+        verification = video_app._compare_script_transcript(
+            "আমি বাংলাদেশে বসবাস করি",
+            "অতিরিক্ত আমি বাংলা দেশে বসবাস করি অতিরিক্ত",
+        )
+        self.assertGreaterEqual(verification["boundary_matched_expected_tokens"], 4)
+        self.assertGreaterEqual(verification["boundary_exact_groups"], 3)
+        self.assertNotEqual(verification["status"], "matched")
+
     def test_bengali_boundary_alignment_does_not_hide_omitted_words(self):
         verification = video_app._compare_script_transcript(
             "আমি বাংলাদেশে বসবাস করি",
