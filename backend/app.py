@@ -4635,6 +4635,7 @@ def make_caption_frames(script: str, duration: float, background: Path, folder: 
     use_asr_word_times = (
         len(timed_map) == len(script_tokens)
         and bool(script_tokens)
+        and boundary_alignment.get("status") in ("exact", "exact_with_split_boundaries")
         and timing_integrity.get("passed") is True
     )
     alignment_report = {
