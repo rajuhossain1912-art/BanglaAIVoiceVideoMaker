@@ -4,6 +4,74 @@ from backend import app as video_app
 
 
 class AudioPreflightTests(unittest.TestCase):
+    def test_tts_manifest_confirms_all_spoken_words_were_submitted(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as temporary:
+            manifest = Path(temporary) / "speech-manifest.json"
+            manifest.write_text(json.dumps([
+                {"language": "bn", "text": "আমার নাম রাজু।"},
+                {"language": "bn", "text": "আমি বাংলাদেশে বসবাস করি।"},
+            ], ensure_ascii=False), encoding="utf-8")
+            result = video_app._validate_tts_manifest_coverage(
+                "আমার নাম রাজু। আমি বাংলাদেশে বসবাস করি।", manifest
+            )
+
+        self.assertEqual(result["status"], "passed")
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["missing_tokens"], 0)
+        self.assertEqual(result["extra_tokens"], 0)
+
+    def test_tts_manifest_detects_omitted_or_reordered_words(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as temporary:
+            manifest = Path(temporary) / "speech-manifest.json"
+            manifest.write_text(json.dumps([
+                {"language": "bn", "text": "আমার রাজু নাম।"},
+            ], ensure_ascii=False), encoding="utf-8")
+            result = video_app._validate_tts_manifest_coverage(
+                "আমার নাম রাজু।", manifest
+            )
+
+        self.assertEqual(result["status"], "mismatch")
+        self.assertFalse(result["passed"])
+        self.assertGreater(result["missing_tokens"], 0)
+        self.assertGreater(result["extra_tokens"], 0)
+
+    def test_tts_manifest_excludes_dual_voice_speaker_labels(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as temporary:
+            manifest = Path(temporary) / "speech-manifest.json"
+            manifest.write_text(json.dumps([
+                {"language": "bn", "text": "আসসালামু আলাইকুম।"},
+                {"language": "bn", "text": "ওয়ালাইকুম আসসালাম।"},
+            ], ensure_ascii=False), encoding="utf-8")
+            result = video_app._validate_tts_manifest_coverage(
+                "রাজু: আসসালামু আলাইকুম।\nহাসিনা: ওয়ালাইকুম আসসালাম।", manifest
+            )
+
+        self.assertTrue(result["passed"])
+
+    def test_tts_manifest_missing_file_is_not_treated_as_passed(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as temporary:
+            result = video_app._validate_tts_manifest_coverage(
+                "আমার নাম রাজু।", Path(temporary) / "missing.json"
+            )
+
+        self.assertEqual(result["status"], "unavailable")
+        self.assertFalse(result["passed"])
+
     def test_exactly_matched_narration_can_continue_to_render(self):
         self.assertIsNone(video_app._audio_preflight_failure_reason({
             "status": "matched",

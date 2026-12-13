@@ -260,6 +260,44 @@ def _expected_tts_word_count(text: str) -> int:
     return len(re.findall(r"\S+", str(text or "")))
 
 
+def _validate_tts_manifest_coverage(script: str, manifest_path: Path):
+    """Confirm every spoken script token was actually submitted to the TTS provider."""
+    path = Path(manifest_path)
+    if not path.is_file():
+        return {"status": "unavailable", "passed": False, "expected_tokens": 0,
+                "submitted_tokens": 0, "missing_tokens": None, "extra_tokens": None}
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        manifest = None
+    if not isinstance(manifest, list) or not manifest or any(
+        not isinstance(item, dict) or not isinstance(item.get("text"), str)
+        for item in manifest
+    ):
+        return {"status": "unavailable", "passed": False, "expected_tokens": 0,
+                "submitted_tokens": 0, "missing_tokens": None, "extra_tokens": None}
+    # Speaker labels are routing metadata, not words to be spoken.
+    spoken_script = " ".join(
+        speech for speech, _context in _split_dual_voice_units(str(script or ""))
+    )
+    expected = _normalize_transcript_tokens(spoken_script)
+    submitted = _normalize_transcript_tokens(
+        " ".join(item["text"] for item in manifest)
+    )
+    matcher = difflib.SequenceMatcher(None, expected, submitted, autojunk=False)
+    matched = sum(block.size for block in matcher.get_matching_blocks())
+    passed = expected == submitted
+    return {
+        "status": "passed" if passed else "mismatch",
+        "passed": passed,
+        "expected_tokens": len(expected),
+        "submitted_tokens": len(submitted),
+        "matched_tokens": matched,
+        "missing_tokens": max(0, len(expected) - matched),
+        "extra_tokens": max(0, len(submitted) - matched),
+    }
+
+
 def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 75.0, exact_voice: bool = False):
     """Synthesize with language- and text-aware neural voices plus gentle prosody."""
     import asyncio
@@ -5652,6 +5690,24 @@ def render(job_id: str, script: str, mode: str, audio_path: Optional[Path], capt
                     pass
         elif audio_path is None:
             audio_path = synthesize_mixed_speech(script, folder, voice_mode, male_voice, female_voice, voice_1_voice, voice_2_voice)
+        if mode not in ("audio", "clone"):
+            tts_coverage = _validate_tts_manifest_coverage(
+                script, folder / "speech-manifest.json"
+            )
+            print(
+                "TTS_MANIFEST_QC "
+                + f"status={tts_coverage['status']} "
+                + f"expected_tokens={tts_coverage['expected_tokens']} "
+                + f"submitted_tokens={tts_coverage['submitted_tokens']} "
+                + f"missing_tokens={tts_coverage['missing_tokens']} "
+                + f"extra_tokens={tts_coverage['extra_tokens']}",
+                flush=True,
+            )
+            if tts_coverage["passed"] is not True:
+                raise RuntimeError(
+                    "কণ্ঠ তৈরির আগে পাঠানো লেখার শব্দসংখ্যা ও মূল লেখার শব্দক্রম মেলেনি। "
+                    "নিরাপত্তার জন্য অডিও, ছবি ও ভিডিও তৈরি বন্ধ করা হয়েছে। আবার চেষ্টা করুন।"
+                )
         duration = duration_of(audio_path)
         narration_transcription = uploaded_transcription if isinstance(uploaded_transcription, dict) else None
         narration_transcription_error = None
