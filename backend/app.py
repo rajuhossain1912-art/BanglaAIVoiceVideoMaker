@@ -5172,6 +5172,86 @@ def _diagnostic_fuzzy_token_alignment(expected, observed, threshold=0.72):
     }
 
 
+def _diagnostic_bengali_boundary_alignment(expected, observed, max_group_tokens=3, threshold=0.72):
+    """Align adjacent ASR token groups to diagnose Bengali split/merged word boundaries.
+
+    This is approximate diagnostic evidence only. It must never be used by the
+    publication gate or to claim that a word was spoken correctly.
+    """
+    expected = [str(token) for token in (expected or []) if str(token)]
+    observed = [str(token) for token in (observed or []) if str(token)]
+    rows, cols = len(expected), len(observed)
+    scores = [[0.0] * (cols + 1) for _ in range(rows + 1)]
+    moves = [[None] * (cols + 1) for _ in range(rows + 1)]
+    for i in range(rows + 1):
+        for j in range(cols + 1):
+            if i < rows and scores[i + 1][j] < scores[i][j]:
+                scores[i + 1][j] = scores[i][j]
+                moves[i + 1][j] = (i, j, 0, 0, 0.0)
+            if j < cols and scores[i][j + 1] < scores[i][j]:
+                scores[i][j + 1] = scores[i][j]
+                moves[i][j + 1] = (i, j, 0, 0, 0.0)
+            if i >= rows or j >= cols:
+                continue
+            left_expected = ""
+            for expected_count in range(1, min(max_group_tokens, rows - i) + 1):
+                left_expected += expected[i + expected_count - 1]
+                right_observed = ""
+                for observed_count in range(1, min(max_group_tokens, cols - j) + 1):
+                    right_observed += observed[j + observed_count - 1]
+                    if min(len(left_expected), len(right_observed)) < 3:
+                        continue
+                    ratio = difflib.SequenceMatcher(
+                        None, left_expected, right_observed, autojunk=False
+                    ).ratio()
+                    if ratio < threshold:
+                        continue
+                    weight = ratio * min(len(left_expected), len(right_observed))
+                    candidate = scores[i][j] + weight
+                    if candidate > scores[i + expected_count][j + observed_count]:
+                        scores[i + expected_count][j + observed_count] = candidate
+                        moves[i + expected_count][j + observed_count] = (
+                            i, j, expected_count, observed_count, ratio
+                        )
+
+    matched_expected = 0
+    matched_observed = 0
+    matched_groups = 0
+    exact_groups = 0
+    i, j = rows, cols
+    while i > 0 or j > 0:
+        move = moves[i][j]
+        if move is None:
+            if i:
+                i -= 1
+            elif j:
+                j -= 1
+            continue
+        prev_i, prev_j, expected_count, observed_count, ratio = move
+        if expected_count and observed_count:
+            matched_expected += expected_count
+            matched_observed += observed_count
+            matched_groups += 1
+            expected_text = "".join(expected[prev_i:prev_i + expected_count])
+            observed_text = "".join(observed[prev_j:prev_j + observed_count])
+            if expected_text == observed_text:
+                exact_groups += 1
+        i, j = prev_i, prev_j
+
+    total_chars = max(
+        sum(len(token) for token in expected),
+        sum(len(token) for token in observed),
+    )
+    return {
+        "boundary_matched_expected_tokens": matched_expected,
+        "boundary_matched_observed_tokens": matched_observed,
+        "boundary_match_groups": matched_groups,
+        "boundary_exact_groups": exact_groups,
+        "boundary_diagnostic_similarity": round(scores[rows][cols] / total_chars, 4)
+        if total_chars else None,
+    }
+
+
 def _compare_script_transcript(script: str, transcript: str):
     """Compare narration with its approved script using word and Bengali character evidence."""
     expected = _normalize_transcript_tokens(script)
@@ -5222,6 +5302,7 @@ def _compare_script_transcript(script: str, transcript: str):
         "missing_tokens": max(0, len(expected) - matched_tokens),
         "extra_tokens": max(0, len(observed) - matched_tokens),
         **_diagnostic_fuzzy_token_alignment(expected, observed),
+        **_diagnostic_bengali_boundary_alignment(expected, observed),
     }
 
 
