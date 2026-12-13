@@ -6645,6 +6645,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-13T16:08:18.953Z
+- Branch: `main`
+- Push range: `dd3e84bf2b56eb204e297dfddd7a3aeb4b3c3b9f` → `6ee1f35b3800d215f42a3d308e99ac764397bf4c`
+- Pushed by: rajuhossain1912-art
+- Commit: [6ee1f35b3800](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/6ee1f35b3800d215f42a3d308e99ac764397bf4c) — Use per-segment language hints for Whisper QC (#137)
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_audio_preflight.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
