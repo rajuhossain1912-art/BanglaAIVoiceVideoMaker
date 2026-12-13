@@ -6365,6 +6365,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 22. Post Checkout source: success
   - Step 23. Complete job: success
 
+
+### Source update — 2026-12-13T04:03:19.624Z
+- Branch: `main`
+- Push range: `4dc8683efcfef333f97b2a64b597f03ba6ee6373` → `3ef41285895c638bc062e94722df8422cbb1d00e`
+- Pushed by: rajuhossain1912-art
+- Commit: [3ef41285895c](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/3ef41285895c638bc062e94722df8422cbb1d00e) — Fix AI planner language fallback for known scripts (#133)
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_video_brain_language_fallback.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
