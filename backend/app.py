@@ -5699,6 +5699,26 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
     }
 
 
+def _scene_audit_status_label(scene):
+    """Describe the final selected image status, not an obsolete first-attempt result."""
+    if not isinstance(scene, dict):
+        return "চূড়ান্ত ছবির যাচাইয়ের অবস্থা অনির্দিষ্ট"
+    status = str(scene.get("final_visual_status") or scene.get("semantic_status") or "not_reviewed")
+    labels = {
+        "matched": "চূড়ান্ত ছবির বিষয়ের সঙ্গে মিল পাওয়া গেছে",
+        "retry_matched": "নতুন চূড়ান্ত ছবিতে পুনরায় যাচাইয়ে মিলেছে",
+        "mismatched": "চূড়ান্ত ছবির বিষয়বস্তু মেলেনি",
+        "retry_mismatched": "পুনরায় যাচাইয়েও চূড়ান্ত ছবির অমিল রয়ে গেছে",
+        "topic_graphic_mismatched": "চূড়ান্ত বিষয়ভিত্তিক গ্রাফিকের অমিল পাওয়া গেছে",
+        "topic_graphic_unavailable": "চূড়ান্ত বিষয়ভিত্তিক গ্রাফিকের যাচাইয়ের উত্তর পাওয়া যায়নি",
+        "topic_graphic_unreviewed": "চূড়ান্ত বিষয়ভিত্তিক গ্রাফিকের অর্থগত যাচাই হয়নি",
+        "unavailable": "চূড়ান্ত ছবির যাচাইয়ের উত্তর পাওয়া যায়নি",
+        "retry_unavailable": "নতুন চূড়ান্ত ছবির যাচাইয়ের উত্তর পাওয়া যায়নি",
+        "not_reviewed": "চূড়ান্ত ছবির অর্থগত যাচাই করা হয়নি",
+    }
+    return labels.get(status, "চূড়ান্ত ছবির যাচাইয়ের অবস্থা অনির্দিষ্ট")
+
+
 def _unresolved_final_scene_mismatches(scene_audit):
     """Count only mismatches in the final selected images, not recovered first attempts."""
     if not isinstance(scene_audit, list):
@@ -6902,20 +6922,11 @@ def video_quality_report(job_id: str):
         report_text += f"লেখা থেকে {narration_scene_count}টি বাক্যভিত্তিক দৃশ্য তৈরি হয়েছে। "
     if scene_audit:
         report_text += f"দৃশ্যভিত্তিক শ্রবণযোগ্য তালিকায় {len(scene_audit)}টি দৃশ্যের বর্ণনা ও ছবির উৎস রাখা হয়েছে। "
-        status_labels = {
-            "matched": "বিষয়ের সঙ্গে মিল পাওয়া গেছে",
-            "retry_matched": "নতুন ছবি দিয়ে পুনরায় যাচাইয়ে মিলেছে",
-            "mismatched": "প্রথম যাচাইয়ে অমিল",
-            "retry_mismatched": "পুনরায় যাচাইয়েও অমিল",
-            "unavailable": "যাচাইয়ের উত্তর পাওয়া যায়নি",
-            "retry_unavailable": "নতুন ছবির যাচাইয়ের উত্তর পাওয়া যায়নি",
-            "not_reviewed": "অর্থগত যাচাই করা হয়নি",
-        }
         for scene in scene_audit[:8]:
             scene_number = int(scene.get("scene_number", 0) or 0)
             narration = re.sub(r"\s+", " ", str(scene.get("narration") or "")).strip()
             source = str(scene.get("image_source") or "unknown")
-            status = status_labels.get(str(scene.get("semantic_status") or "not_reviewed"), "যাচাইয়ের অবস্থা অনির্দিষ্ট")
+            status = _scene_audit_status_label(scene)
             if narration:
                 report_text += f"দৃশ্য {scene_number}: {narration} ছবির উৎস {source}। {status}। "
         if len(scene_audit) > 8:
