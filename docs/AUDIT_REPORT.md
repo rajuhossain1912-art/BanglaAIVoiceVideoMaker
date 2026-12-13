@@ -6575,6 +6575,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-13T16:03:04.221Z
+- Branch: `main`
+- Push range: `83e8a8f05108925575e2a7f794ff24c8ec9ac689` → `dd3e84bf2b56eb204e297dfddd7a3aeb4b3c3b9f`
+- Pushed by: rajuhossain1912-art
+- Commit: [dd3e84bf2b56](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/dd3e84bf2b56eb204e297dfddd7a3aeb4b3c3b9f) — Add diagnostic Bengali split-word alignment (#136)
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_audio_preflight.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
