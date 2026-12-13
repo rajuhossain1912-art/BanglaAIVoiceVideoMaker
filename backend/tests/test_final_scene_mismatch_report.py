@@ -4,6 +4,27 @@ from backend import app as video_app
 
 
 class FinalSceneMismatchReportTests(unittest.TestCase):
+    def test_report_uses_final_topic_graphic_mismatch_status(self):
+        label = video_app._scene_audit_status_label({
+            "semantic_status": "not_reviewed",
+            "final_visual_status": "topic_graphic_mismatched",
+        })
+        self.assertIn("চূড়ান্ত বিষয়ভিত্তিক গ্রাফিকের অমিল", label)
+
+    def test_report_does_not_hide_final_graphic_review_unavailable(self):
+        label = video_app._scene_audit_status_label({
+            "semantic_status": "not_reviewed",
+            "final_visual_status": "topic_graphic_unavailable",
+        })
+        self.assertIn("যাচাইয়ের উত্তর পাওয়া যায়নি", label)
+
+    def test_report_prefers_final_recovered_image_match(self):
+        label = video_app._scene_audit_status_label({
+            "semantic_status": "mismatched",
+            "final_visual_status": "retry_matched",
+        })
+        self.assertIn("চূড়ান্ত ছবিতে পুনরায় যাচাইয়ে মিলেছে", label)
+
     def test_recovered_first_attempt_mismatch_is_not_reported_as_final_mismatch(self):
         audit = [{
             "semantic_status": "mismatched",
