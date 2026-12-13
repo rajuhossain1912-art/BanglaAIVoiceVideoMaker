@@ -195,8 +195,17 @@ class AudioPreflightTests(unittest.TestCase):
         )
 
         self.assertEqual(timed_map, {})
-        self.assertEqual(report["status"], "ambiguous_asr_item")
+        self.assertEqual(report["status"], "partial_exact_boundary_alignment")
         self.assertEqual(report["matched_script_tokens"], 0)
+
+    def test_one_asr_timestamp_covering_multiple_words_is_rejected(self):
+        timed_map, report = video_app._align_asr_word_timestamps_to_script(
+            ["আমার", "নাম"],
+            [{"word": "আমার নাম", "start": 0.0, "end": 0.7}],
+        )
+
+        self.assertEqual(timed_map, {})
+        self.assertEqual(report["status"], "ambiguous_asr_item")
 
     def test_asr_split_boundary_alignment_does_not_ignore_extra_words(self):
         timed_map, report = video_app._align_asr_word_timestamps_to_script(
