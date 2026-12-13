@@ -92,6 +92,25 @@ class AudioPreflightTests(unittest.TestCase):
         self.assertIn("69টি", reason)
         self.assertIn("30টি", reason)
 
+    def test_audio_failure_report_distinguishes_tts_submission_from_actual_speech(self):
+        reason = video_app._audio_preflight_failure_reason({
+            "status": "mismatch",
+            "similarity": 0.48,
+            "missing_tokens": 21,
+            "extra_tokens": 23,
+            "tts_manifest_qc": {
+                "status": "passed",
+                "passed": True,
+                "expected_tokens": 43,
+                "submitted_tokens": 43,
+                "missing_tokens": 0,
+                "extra_tokens": 0,
+            },
+        })
+        self.assertIn("সব শব্দ একই ক্রমে TTS সেবায় পাঠানোর তালিকায়", reason)
+        self.assertIn("উচ্চারিত হওয়ার প্রমাণ নয়", reason)
+        self.assertIn("48 শতাংশ", reason)
+
     def test_incomplete_but_nonzero_token_diagnostics_still_stop(self):
         reason = video_app._audio_preflight_failure_reason({
             "status": "matched",
