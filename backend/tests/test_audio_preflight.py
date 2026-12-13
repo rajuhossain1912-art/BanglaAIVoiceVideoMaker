@@ -164,6 +164,54 @@ class AudioPreflightTests(unittest.TestCase):
         )
         self.assertFalse(decision["share_allowed"])
 
+    def test_bengali_split_asr_word_fragments_recover_exact_script_word_span(self):
+        timed_map, report = video_app._align_asr_word_timestamps_to_script(
+            ["আমি", "বাংলাদেশে", "বসবাস", "করি"],
+            [
+                {"word": "আমি", "start": 0.0, "end": 0.2},
+                {"word": "বাংলা", "start": 0.3, "end": 0.5},
+                {"word": "দেশে", "start": 0.51, "end": 0.8},
+                {"word": "বসবাস", "start": 0.9, "end": 1.2},
+                {"word": "করি", "start": 1.3, "end": 1.5},
+            ],
+        )
+
+        self.assertEqual(len(timed_map), 4)
+        self.assertEqual(timed_map[1]["word"], "বাংলাদেশে")
+        self.assertEqual(timed_map[1]["start"], 0.3)
+        self.assertEqual(timed_map[1]["end"], 0.8)
+        self.assertEqual(report["status"], "exact_with_split_boundaries")
+        self.assertEqual(report["split_asr_groups"], 1)
+        integrity = video_app._validate_word_timestamp_sequence(timed_map, 4, 1.6)
+        self.assertTrue(integrity["passed"])
+
+    def test_asr_item_merged_across_script_words_does_not_invent_word_times(self):
+        timed_map, report = video_app._align_asr_word_timestamps_to_script(
+            ["আমার", "নাম", "রাজু"],
+            [
+                {"word": "আমারনাম", "start": 0.0, "end": 0.7},
+                {"word": "রাজু", "start": 0.8, "end": 1.0},
+            ],
+        )
+
+        self.assertEqual(timed_map, {})
+        self.assertEqual(report["status"], "ambiguous_asr_item")
+        self.assertEqual(report["matched_script_tokens"], 0)
+
+    def test_asr_split_boundary_alignment_does_not_ignore_extra_words(self):
+        timed_map, report = video_app._align_asr_word_timestamps_to_script(
+            ["আমি", "বাংলাদেশে"],
+            [
+                {"word": "আমি", "start": 0.0, "end": 0.2},
+                {"word": "বাংলা", "start": 0.3, "end": 0.5},
+                {"word": "দেশে", "start": 0.51, "end": 0.8},
+                {"word": "অতিরিক্ত", "start": 0.9, "end": 1.1},
+            ],
+        )
+
+        self.assertEqual(len(timed_map), 2)
+        self.assertEqual(report["status"], "extra_asr_tokens")
+
     def test_bengali_split_word_boundary_alignment_is_diagnostic_only(self):
         verification = video_app._compare_script_transcript(
             "আমি বাংলাদেশে বসবাস করি",
