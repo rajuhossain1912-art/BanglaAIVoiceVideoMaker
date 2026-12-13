@@ -5696,6 +5696,7 @@ def render(job_id: str, script: str, mode: str, audio_path: Optional[Path], capt
                     pass
         elif audio_path is None:
             audio_path = synthesize_mixed_speech(script, folder, voice_mode, male_voice, female_voice, voice_1_voice, voice_2_voice)
+        tts_coverage = None
         if mode not in ("audio", "clone"):
             tts_coverage = _validate_tts_manifest_coverage(
                 script, folder / "speech-manifest.json"
