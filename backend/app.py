@@ -775,8 +775,19 @@ def synthesize_mixed_speech(
         )
         return _combine_speech_parts(audio_parts, folder)
 
+    # Auto mode also synthesizes sentence-sized requests. A single long Bengali
+    # paragraph can be accepted by a provider while its generated audio tail is
+    # incomplete; sentence boundaries make each part independently inspectable.
+    auto_chunks = []
+    for sentence, _context in _split_dual_voice_units(script):
+        auto_chunks.extend(_language_chunks_for_sentence(sentence))
+    if not auto_chunks:
+        auto_chunks = chunks
+
     try:
-        audio_parts = _synthesize_edge_tts_chunks(chunks, folder, timeout_seconds=75.0)
+        audio_parts = _synthesize_edge_tts_chunks(
+            auto_chunks, folder, timeout_seconds=150.0
+        )
         return _combine_speech_parts(audio_parts, folder)
     except Exception as edge_error:
         print(
@@ -787,7 +798,7 @@ def synthesize_mixed_speech(
     audio_parts = []
     try:
         from gtts import gTTS
-        for index, (language, text) in enumerate(chunks):
+        for index, (language, text) in enumerate(auto_chunks):
             mp3_part = folder / f"speech-{index:04d}.mp3"
             wav_part = folder / f"speech-{index:04d}.wav"
             gTTS(text=text, lang=language, slow=False, timeout=(5, 18)).save(str(mp3_part))

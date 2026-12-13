@@ -465,5 +465,26 @@ class AudioPreflightTests(unittest.TestCase):
         self.assertEqual(decision["publication_status"], "blocked")
 
 
+    def test_auto_voice_synthesizes_each_sentence_as_its_own_chunk(self):
+        from pathlib import Path
+        from unittest.mock import patch
+
+        script = "আমার নাম রাজু। আমি বাংলাদেশে বসবাস করি।"
+        expected = [
+            ("bn", "আমার নাম রাজু।"),
+            ("bn", "আমি বাংলাদেশে বসবাস করি।"),
+        ]
+        with patch.object(video_app, "_synthesize_edge_tts_chunks", return_value=[Path("part.wav")]) as synthesize:
+            with patch.object(video_app, "_combine_speech_parts", return_value=Path("combined.wav")):
+                result = video_app.synthesize_mixed_speech(
+                    script, Path("/tmp/test-auto-voice"), voice_mode="auto"
+                )
+
+        self.assertEqual(result, Path("combined.wav"))
+        self.assertEqual(synthesize.call_args.args[0], expected)
+        self.assertEqual(synthesize.call_args.kwargs["timeout_seconds"], 150.0)
+
+
+
 if __name__ == "__main__":
     unittest.main()
