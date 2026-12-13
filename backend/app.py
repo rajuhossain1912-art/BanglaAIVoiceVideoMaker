@@ -4625,20 +4625,12 @@ def make_caption_frames(script: str, duration: float, background: Path, folder: 
     )
     script_tokens = _normalize_transcript_tokens(script)
     timed_entries = list(word_timestamps or [])
-    timed_tokens = [_normalize_transcript_tokens(item.get("word", "")) for item in timed_entries if isinstance(item, dict)]
-    flat_timed_tokens = [token for group in timed_tokens for token in group]
-    timed_map = {}
-    alignment_ratio = 0.0
-    if script_tokens and flat_timed_tokens and len(timed_entries) == len(flat_timed_tokens):
-        matcher = difflib.SequenceMatcher(None, script_tokens, flat_timed_tokens, autojunk=False)
-        alignment_ratio = matcher.ratio()
-        if alignment_ratio >= 0.92 and len(flat_timed_tokens) >= len(script_tokens) * 0.90:
-            for block in matcher.get_matching_blocks():
-                for offset in range(block.size):
-                    source_index = block.a + offset
-                    timed_index = block.b + offset
-                    if timed_index < len(timed_entries):
-                        timed_map[source_index] = timed_entries[timed_index]
+    timed_map, boundary_alignment = _align_asr_word_timestamps_to_script(
+        script_tokens, timed_entries
+    )
+    alignment_ratio = (
+        len(timed_map) / len(script_tokens) if script_tokens else 0.0
+    )
     timing_integrity = _validate_word_timestamp_sequence(timed_map, len(script_tokens), duration)
     use_asr_word_times = (
         len(timed_map) == len(script_tokens)
@@ -4653,6 +4645,7 @@ def make_caption_frames(script: str, duration: float, background: Path, folder: 
         "matched_word_timestamps": len(timed_map),
         "script_word_count": len(script_tokens),
         "transcript_alignment_similarity": round(alignment_ratio, 4),
+        "word_boundary_alignment": boundary_alignment,
         "timing_integrity_passed": bool(use_asr_word_times),
         "timing_integrity_checked_words": timing_integrity.get("checked_words", 0),
         "timing_integrity_reason": timing_integrity.get("reason", "সময় যাচাই হয়নি।"),
@@ -4855,6 +4848,105 @@ def _normalize_transcript_tokens(text: str):
     # Python's \w class excludes Bengali combining vowel signs, which splits
     # words such as "আমি" and "ভালো" into fragments. Keep the full Bangla block.
     return re.findall(r"[A-Za-z0-9]+|[\u0980-\u09FF]+", normalized, flags=re.UNICODE)
+
+
+def _align_asr_word_timestamps_to_script(script_tokens, word_timestamps):
+    """Align exact script words to ASR times, joining only adjacent split ASR words.
+
+    A single ASR item containing multiple lexical tokens is deliberately rejected:
+    its timestamp cannot safely be divided between multiple script words.
+    """
+    asr_items = []
+    for item in word_timestamps or []:
+        if not isinstance(item, dict):
+            continue
+        tokens = _normalize_transcript_tokens(item.get("word", ""))
+        if not tokens:
+            continue
+        if len(tokens) != 1:
+            return {}, {
+                "status": "ambiguous_asr_item",
+                "matched_script_tokens": 0,
+                "split_asr_groups": 0,
+                "reason": "একটি ASR সময়-খণ্ডে একাধিক শব্দ রয়েছে; আলাদা সময় নির্ধারণ নিরাপদ নয়।",
+            }
+        try:
+            start = float(item["start"])
+            end = float(item["end"])
+        except (KeyError, TypeError, ValueError):
+            return {}, {
+                "status": "invalid_asr_timing",
+                "matched_script_tokens": 0,
+                "split_asr_groups": 0,
+                "reason": "ASR শব্দের শুরু বা শেষের সময় পড়া যায়নি।",
+            }
+        asr_items.append({
+            "token": tokens[0],
+            "start": start,
+            "end": end,
+        })
+
+    timed_map = {}
+    cursor = 0
+    split_groups = 0
+    for script_index, expected in enumerate(script_tokens or []):
+        combined = ""
+        first_item = None
+        last_item = None
+        while cursor < len(asr_items):
+            current = asr_items[cursor]
+            candidate = combined + current["token"]
+            # Only merge adjacent ASR fragments when their complete character
+            # sequence is an exact prefix of this one expected script word.
+            if not expected.startswith(candidate):
+                return timed_map, {
+                    "status": "partial_exact_boundary_alignment",
+                    "matched_script_tokens": len(timed_map),
+                    "split_asr_groups": split_groups,
+                    "reason": "ASR শব্দের ক্রম বা বানান মূল শব্দের সঙ্গে হুবহু মেলেনি।",
+                }
+            if first_item is None:
+                first_item = current
+            last_item = current
+            combined = candidate
+            cursor += 1
+            if combined == expected:
+                timed_map[script_index] = {
+                    "word": expected,
+                    "start": first_item["start"],
+                    "end": last_item["end"],
+                }
+                if last_item is not first_item:
+                    split_groups += 1
+                break
+            if len(combined) >= len(expected):
+                return timed_map, {
+                    "status": "partial_exact_boundary_alignment",
+                    "matched_script_tokens": len(timed_map),
+                    "split_asr_groups": split_groups,
+                    "reason": "ASR খণ্ডগুলো মূল শব্দের সঙ্গে সম্পূর্ণ মেলেনি।",
+                }
+        else:
+            return timed_map, {
+                "status": "partial_exact_boundary_alignment",
+                "matched_script_tokens": len(timed_map),
+                "split_asr_groups": split_groups,
+                "reason": "মূল লেখার সব শব্দের জন্য ASR সময় পাওয়া যায়নি।",
+            }
+
+    if cursor != len(asr_items):
+        return timed_map, {
+            "status": "extra_asr_tokens",
+            "matched_script_tokens": len(timed_map),
+            "split_asr_groups": split_groups,
+            "reason": "মূল লেখার বাইরে অতিরিক্ত ASR শব্দ পাওয়া গেছে।",
+        }
+    return timed_map, {
+        "status": "exact_with_split_boundaries" if split_groups else "exact",
+        "matched_script_tokens": len(timed_map),
+        "split_asr_groups": split_groups,
+        "reason": "প্রতিটি মূল শব্দের অক্ষর হুবহু মিলেছে এবং ASR সময় ধারাবাহিকভাবে যুক্ত হয়েছে।",
+    }
 
 
 def _parse_tesseract_tsv_panels(tsv_text: str, panel_height: int, panel_step: int, panel_count: int):
