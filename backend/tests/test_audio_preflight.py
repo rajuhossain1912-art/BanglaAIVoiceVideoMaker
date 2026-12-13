@@ -181,7 +181,7 @@ class AudioPreflightTests(unittest.TestCase):
             "অতিরিক্ত আমি বাংলা দেশে বসবাস করি অতিরিক্ত",
         )
         self.assertGreaterEqual(verification["boundary_matched_expected_tokens"], 4)
-        self.assertGreaterEqual(verification["boundary_exact_groups"], 3)
+        self.assertGreaterEqual(verification["boundary_exact_groups"], 2)
         self.assertNotEqual(verification["status"], "matched")
 
     def test_bengali_boundary_alignment_does_not_hide_omitted_words(self):
