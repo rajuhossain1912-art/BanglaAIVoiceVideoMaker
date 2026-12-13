@@ -5431,6 +5431,18 @@ def _audio_token_diagnostics_report(audio_verification):
             f"মিলেছে; সম্ভাব্য {fuzzy_missing}টি শব্দ এবং {fuzzy_extra}টি অতিরিক্ত শব্দ "
             "এখনো নিশ্চিত নয়। এটি কেবল সহায়ক অনুমান, সঠিক শব্দ শনাক্তকরণ নয়। "
         )
+    boundary_exact_groups = audio_verification.get("boundary_exact_groups")
+    boundary_groups = audio_verification.get("boundary_match_groups")
+    if (
+        isinstance(boundary_exact_groups, int) and boundary_exact_groups >= 0
+        and isinstance(boundary_groups, int) and boundary_groups >= 0
+    ):
+        report += (
+            f"বাংলা শব্দের ভাঙা বা জোড়া অংশের সহায়ক পরীক্ষায় "
+            f"{boundary_exact_groups}টি গোষ্ঠীর অক্ষর-ক্রম হুবহু মিলেছে "
+            f"(মোট কাছাকাছি গোষ্ঠী {boundary_groups}টি)। "
+            "এটি কেবল শব্দের সীমানা বোঝার সহায়ক তথ্য; সঠিক উচ্চারণ বা প্রকাশের অনুমতি নয়। "
+        )
     transcript_preview = re.sub(r"\s+", " ", str(audio_verification.get("transcript_preview") or "")).strip()
     if transcript_preview:
         report += "Whisper অডিওতে যা শুনেছে: " + transcript_preview[:1200] + " "
