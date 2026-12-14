@@ -4871,6 +4871,10 @@ def make_caption_frames(script: str, duration: float, background: Path, folder: 
 def _normalize_transcript_tokens(text: str):
     """Normalize Bangla/English transcript tokens without changing word order."""
     normalized = unicodedata.normalize("NFKC", str(text or "")).casefold()
+    # Whisper or mobile keyboards may insert invisible joiners/directional marks
+    # inside a Bengali word. They affect shaping, not lexical identity, so ignore
+    # them for token comparison. Keep U+200B ZERO WIDTH SPACE as a separator.
+    normalized = re.sub(r"[\u200C-\u200F\u202A-\u202E\u2060\uFEFF]", "", normalized)
     # Python's \w class excludes Bengali combining vowel signs, which splits
     # words such as "আমি" and "ভালো" into fragments. Keep the full Bangla block.
     return re.findall(r"[A-Za-z0-9]+|[\u0980-\u09FF]+", normalized, flags=re.UNICODE)
