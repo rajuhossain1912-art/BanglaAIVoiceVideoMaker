@@ -7065,6 +7065,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-14T17:41:19.539Z
+- Branch: `main`
+- Push range: `59785524ae03810f2c5e55a5a6f6b3adf0734a6e` → `94e32787a4c8dd34e7101f95e252dab87ef7b9b3`
+- Pushed by: rajuhossain1912-art
+- Commit: [94e32787a4c8](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/94e32787a4c8dd34e7101f95e252dab87ef7b9b3) — Normalize invisible Unicode marks in Bengali ASR comparison (#143)
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_audio_preflight.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
