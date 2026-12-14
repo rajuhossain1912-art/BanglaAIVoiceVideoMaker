@@ -485,6 +485,56 @@ class AudioPreflightTests(unittest.TestCase):
         self.assertEqual(synthesize.call_args.kwargs["timeout_seconds"], 150.0)
 
 
+    def test_google_tts_fallback_writes_per_chunk_language_manifest(self):
+        import json
+        import sys
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        class FakeGTTS:
+            def __init__(self, text, lang, slow=False, timeout=None):
+                self.text = text
+                self.lang = lang
+
+            def save(self, path):
+                Path(path).write_bytes(b"m" * 200)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            def fake_ffmpeg(command, timeout=45):
+                Path(command[-1]).write_bytes(b"w" * 200)
+                return b""
+
+            with patch.object(
+                video_app, "_synthesize_edge_tts_chunks",
+                side_effect=RuntimeError("Edge unavailable"),
+            ):
+                with patch.dict(sys.modules, {"gtts": SimpleNamespace(gTTS=FakeGTTS)}):
+                    with patch.object(video_app, "run", side_effect=fake_ffmpeg):
+                        with patch.object(
+                            video_app, "_combine_speech_parts",
+                            return_value=folder / "combined.wav",
+                        ):
+                            result = video_app.synthesize_mixed_speech(
+                                "বাংলা কথা। English words.",
+                                folder,
+                                voice_mode="auto",
+                            )
+
+            manifest = json.loads(
+                (folder / "speech-manifest.json").read_text(encoding="utf-8")
+            )
+
+        self.assertEqual(result, folder / "combined.wav")
+        self.assertTrue(any(item["language"] == "bn" for item in manifest))
+        self.assertTrue(any(item["language"] == "en" for item in manifest))
+        self.assertTrue(all(item["expected_words"] > 0 for item in manifest))
+        self.assertIn("বাংলা", " ".join(item["text"] for item in manifest))
+        self.assertIn("English", " ".join(item["text"] for item in manifest))
+
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -798,6 +798,20 @@ def synthesize_mixed_speech(
     audio_parts = []
     try:
         from gtts import gTTS
+        # Keep the same per-part language and expected-text metadata used by
+        # Edge TTS so independent Whisper QC can inspect Google fallback audio.
+        speech_manifest = [
+            {
+                "language": language,
+                "text": text,
+                "voice": None,
+                "expected_words": _expected_tts_word_count(text),
+            }
+            for language, text in auto_chunks
+        ]
+        (folder / "speech-manifest.json").write_text(
+            json.dumps(speech_manifest, ensure_ascii=False), encoding="utf-8"
+        )
         for index, (language, text) in enumerate(auto_chunks):
             mp3_part = folder / f"speech-{index:04d}.mp3"
             wav_part = folder / f"speech-{index:04d}.wav"
