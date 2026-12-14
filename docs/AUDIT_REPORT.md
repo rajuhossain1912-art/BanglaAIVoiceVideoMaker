@@ -7135,6 +7135,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-14T17:49:05.347Z
+- Branch: `main`
+- Push range: `94e32787a4c8dd34e7101f95e252dab87ef7b9b3` → `00505e5988939a055bc4ae23e5d6079652868ae6`
+- Pushed by: rajuhossain1912-art
+- Commit: [00505e598893](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/00505e5988939a055bc4ae23e5d6079652868ae6) — Preserve precise sub-second audio durations (#144)
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_audio_preflight.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
