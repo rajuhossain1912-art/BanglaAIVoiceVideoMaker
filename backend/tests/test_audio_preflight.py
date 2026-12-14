@@ -4,6 +4,23 @@ from backend import app as video_app
 
 
 class AudioPreflightTests(unittest.TestCase):
+    def test_duration_of_preserves_subsecond_audio_length(self):
+        from pathlib import Path
+        from unittest.mock import patch
+
+        with patch.object(video_app, "run", return_value=b"0.42\\n"):
+            self.assertAlmostEqual(video_app.duration_of(Path("short.wav")), 0.42)
+
+    def test_duration_of_rejects_zero_or_nonfinite_duration(self):
+        from pathlib import Path
+        from unittest.mock import patch
+
+        for raw_duration in (b"0\\n", b"nan\\n", b"inf\\n"):
+            with self.subTest(raw_duration=raw_duration):
+                with patch.object(video_app, "run", return_value=raw_duration):
+                    with self.assertRaisesRegex(RuntimeError, "অডিওর দৈর্ঘ্য নির্ণয় করা যায়নি"):
+                        video_app.duration_of(Path("invalid.wav"))
+
     def test_bengali_joiners_and_directional_marks_do_not_change_word_identity(self):
         expected = "বাংলাদেশে বসবাস করি"
         observed = "বাংলা\u200cদেশে বসবাস\u200d করি\u200f"
