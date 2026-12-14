@@ -238,7 +238,10 @@ def run(cmd, timeout=240):
 def duration_of(path: Path) -> float:
     data = run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(path)], 30)
     try:
-        return max(1.0, float(data.decode().strip()))
+        duration = float(data.decode().strip())
+        if not math.isfinite(duration) or duration <= 0:
+            raise ValueError("Audio duration must be finite and positive")
+        return duration
     except Exception as exc:
         raise RuntimeError("অডিওর দৈর্ঘ্য নির্ণয় করা যায়নি") from exc
 

@@ -4,6 +4,54 @@ from backend import app as video_app
 
 
 class AudioPreflightTests(unittest.TestCase):
+    def test_duration_of_preserves_subsecond_audio_length(self):
+        from pathlib import Path
+        from unittest.mock import patch
+
+        with patch.object(video_app, "run", return_value=b"0.42\n"):
+            self.assertAlmostEqual(video_app.duration_of(Path("short.wav")), 0.42)
+
+    def test_duration_of_rejects_zero_or_nonfinite_duration(self):
+        from pathlib import Path
+        from unittest.mock import patch
+
+        for raw_duration in (b"0\n", b"nan\n", b"inf\n"):
+            with self.subTest(raw_duration=raw_duration):
+                with patch.object(video_app, "run", return_value=raw_duration):
+                    with self.assertRaisesRegex(RuntimeError, "অডিওর দৈর্ঘ্য নির্ণয় করা যায়নি"):
+                        video_app.duration_of(Path("invalid.wav"))
+
+    def test_segment_word_timestamps_use_actual_subsecond_offsets(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "speech-01.wav").write_bytes(b"audio-one")
+            (root / "speech-02.wav").write_bytes(b"audio-two")
+            (root / "speech-manifest.json").write_text(
+                json.dumps([
+                    {"language": "bn", "text": "প্রথম বাক্য"},
+                    {"language": "bn", "text": "দ্বিতীয় বাক্য"},
+                ]),
+                encoding="utf-8",
+            )
+            transcription = {
+                "text": "বাক্য",
+                "word_timestamps": [{"word": "বাক্য", "start": 0.1, "end": 0.3}],
+                "transcription_info": [{"word_count": 1}],
+            }
+            with patch.object(video_app, "duration_of", side_effect=[0.42, 0.8]), patch.object(
+                video_app, "transcribe_uploaded_audio", return_value=transcription
+            ):
+                result = video_app._transcribe_narration_segments(root, language_hint="bn")
+
+        self.assertAlmostEqual(result["word_timestamps"][1]["start"], 0.52)
+        self.assertAlmostEqual(result["word_timestamps"][1]["end"], 0.72)
+        self.assertAlmostEqual(result["transcription_info"]["duration"], 1.22)
+
     def test_bengali_joiners_and_directional_marks_do_not_change_word_identity(self):
         expected = "বাংলাদেশে বসবাস করি"
         observed = "বাংলা\u200cদেশে বসবাস\u200d করি\u200f"
