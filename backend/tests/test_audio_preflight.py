@@ -4,6 +4,23 @@ from backend import app as video_app
 
 
 class AudioPreflightTests(unittest.TestCase):
+    def test_bengali_joiners_and_directional_marks_do_not_change_word_identity(self):
+        expected = "বাংলাদেশে বসবাস করি"
+        observed = "বাংলা\u200cদেশে বসবাস\u200d করি\u200f"
+
+        self.assertEqual(
+            video_app._normalize_transcript_tokens(expected),
+            video_app._normalize_transcript_tokens(observed),
+        )
+        comparison = video_app._compare_script_transcript(expected, observed)
+        self.assertEqual(comparison["status"], "matched")
+
+    def test_zero_width_space_remains_a_word_separator(self):
+        self.assertEqual(
+            video_app._normalize_transcript_tokens("বাংলা\u200bদেশে"),
+            ["বাংলা", "দেশে"],
+        )
+
     def test_tts_manifest_confirms_all_spoken_words_were_submitted(self):
         import json
         import tempfile
