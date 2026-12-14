@@ -8,14 +8,14 @@ class AudioPreflightTests(unittest.TestCase):
         from pathlib import Path
         from unittest.mock import patch
 
-        with patch.object(video_app, "run", return_value=b"0.42\\n"):
+        with patch.object(video_app, "run", return_value=b"0.42\n"):
             self.assertAlmostEqual(video_app.duration_of(Path("short.wav")), 0.42)
 
     def test_duration_of_rejects_zero_or_nonfinite_duration(self):
         from pathlib import Path
         from unittest.mock import patch
 
-        for raw_duration in (b"0\\n", b"nan\\n", b"inf\\n"):
+        for raw_duration in (b"0\n", b"nan\n", b"inf\n"):
             with self.subTest(raw_duration=raw_duration):
                 with patch.object(video_app, "run", return_value=raw_duration):
                     with self.assertRaisesRegex(RuntimeError, "অডিওর দৈর্ঘ্য নির্ণয় করা যায়নি"):
