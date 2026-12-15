@@ -5612,7 +5612,7 @@ def _audio_preflight_failure_reason(audio_verification):
                 extra_part = item.get("extra_tokens")
                 if isinstance(missing_part, int) and isinstance(extra_part, int):
                     detail += f", অনুপস্থিত {missing_part}টি ও অতিরিক্ত {extra_part}টি"
-                preview = re.sub(r"\\s+", " ", str(item.get("transcript_preview") or "")).strip()
+                preview = re.sub(r"\s+", " ", str(item.get("transcript_preview") or "")).strip()
                 if preview:
                     detail += "; Whisper শুনেছে: " + preview[:100]
                 segment_items.append(detail)
