@@ -485,14 +485,52 @@ class AudioPreflightTests(unittest.TestCase):
             ["bn", "en"],
         )
 
-    def test_segment_transcription_skips_unbounded_number_of_parts(self):
+    def test_segment_transcription_checks_ten_sentence_chunks(self):
+        import json
         import tempfile
         from pathlib import Path
         from unittest.mock import patch
 
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            for index in range(9):
+            manifest = []
+            responses = []
+            for index in range(10):
+                text = f"বাংলা বাক্য {index + 1}"
+                (root / f"speech-{index:04d}.wav").write_bytes(b"audio")
+                manifest.append({
+                    "language": "bn",
+                    "text": text,
+                    "expected_words": 3,
+                })
+                responses.append({
+                    "text": text,
+                    "word_timestamps": [],
+                    "transcription_info": [],
+                })
+            (root / "speech-manifest.json").write_text(
+                json.dumps(manifest, ensure_ascii=False), encoding="utf-8"
+            )
+            with patch.object(video_app, "duration_of", return_value=1.0):
+                with patch.object(
+                    video_app, "transcribe_uploaded_audio", side_effect=responses
+                ) as transcribe:
+                    result = video_app._transcribe_narration_segments(root)
+
+        self.assertIsNotNone(result)
+        self.assertEqual(len(result["segment_diagnostics"]), 10)
+        self.assertEqual(transcribe.call_count, 10)
+        self.assertEqual(result["segment_diagnostics"][0]["similarity"], 1.0)
+        self.assertEqual(result["segment_diagnostics"][-1]["expected_preview"], "বাংলা বাক্য 10")
+
+    def test_segment_transcription_skips_more_than_twenty_four_parts(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for index in range(25):
                 (root / f"speech-{index:04d}.wav").write_bytes(b"audio")
             with patch.object(video_app, "transcribe_uploaded_audio") as transcribe:
                 self.assertIsNone(video_app._transcribe_narration_segments(root))
