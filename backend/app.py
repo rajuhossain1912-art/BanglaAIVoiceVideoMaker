@@ -319,6 +319,7 @@ def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 7
             "language": language,
             "text": text,
             "voice": chunk[2] if len(chunk) == 3 else None,
+            "provider": "Edge Neural TTS",
             "expected_words": _expected_tts_word_count(text),
         })
     (folder / "speech-manifest.json").write_text(
@@ -808,6 +809,7 @@ def synthesize_mixed_speech(
                 "language": language,
                 "text": text,
                 "voice": None,
+                "provider": "Google TTS fallback",
                 "expected_words": _expected_tts_word_count(text),
             }
             for language, text in auto_chunks
@@ -5612,6 +5614,12 @@ def _audio_preflight_failure_reason(audio_verification):
                 extra_part = item.get("extra_tokens")
                 if isinstance(missing_part, int) and isinstance(extra_part, int):
                     detail += f", অনুপস্থিত {missing_part}টি ও অতিরিক্ত {extra_part}টি"
+                provider = str(item.get("provider") or "").strip()
+                voice = str(item.get("voice") or "").strip()
+                if provider and provider != "provider_not_recorded":
+                    detail += ", সেবা " + provider
+                if voice:
+                    detail += ", কণ্ঠ " + voice
                 preview = re.sub(r"\s+", " ", str(item.get("transcript_preview") or "")).strip()
                 if preview:
                     detail += "; Whisper শুনেছে: " + preview[:100]
@@ -5712,6 +5720,7 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
             "index": index + 1,
             "language": str(manifest_item.get("language") or ""),
             "voice": str(manifest_item.get("voice") or ""),
+            "provider": str(manifest_item.get("provider") or "provider_not_recorded"),
             "expected_words": manifest_item.get("expected_words"),
             "expected_preview": expected_text[:240],
             "similarity": segment_comparison.get("similarity"),
