@@ -5600,11 +5600,24 @@ def _audio_preflight_failure_reason(audio_verification):
             )
         segment_diagnostics = audio_verification.get("segment_diagnostics")
         if isinstance(segment_diagnostics, list) and segment_diagnostics:
-            segment_summary = "বাক্যভিত্তিক অডিও পরীক্ষা: " + "। ".join(
-                f"অংশ {int(item.get('index', 0))}: Whisper {int(item.get('characters', 0))} অক্ষর শনাক্ত করেছে"
-                for item in segment_diagnostics if isinstance(item, dict)
-            ) + "।"
-            diagnostics.append(segment_summary)
+            segment_items = []
+            for item in segment_diagnostics[:24]:
+                if not isinstance(item, dict):
+                    continue
+                detail = f"অংশ {int(item.get('index', 0))}: Whisper {int(item.get('characters', 0))} অক্ষর শনাক্ত করেছে"
+                similarity = item.get("similarity")
+                if isinstance(similarity, (int, float)) and math.isfinite(float(similarity)):
+                    detail += f", শব্দ-মিল {float(similarity) * 100:.1f} শতাংশ"
+                missing_part = item.get("missing_tokens")
+                extra_part = item.get("extra_tokens")
+                if isinstance(missing_part, int) and isinstance(extra_part, int):
+                    detail += f", অনুপস্থিত {missing_part}টি ও অতিরিক্ত {extra_part}টি"
+                preview = re.sub(r"\\s+", " ", str(item.get("transcript_preview") or "")).strip()
+                if preview:
+                    detail += "; Whisper শুনেছে: " + preview[:100]
+                segment_items.append(detail)
+            if segment_items:
+                diagnostics.append("বাক্যভিত্তিক অডিও পরীক্ষা: " + "। ".join(segment_items) + "।")
         diagnostic_text = (" " + " ".join(diagnostics)) if diagnostics else ""
         return (
             f"কণ্ঠের সঙ্গে মূল লেখার মিল মাত্র {percent}।{counts} "
@@ -5637,7 +5650,7 @@ def _audio_verification_from_transcription(script: str, transcription):
     return result
 
 
-def _transcribe_narration_segments(folder: Path, language_hint=None, max_segments: int = 8):
+def _transcribe_narration_segments(folder: Path, language_hint=None, max_segments: int = 24):
     """Transcribe generated speech chunks independently to locate a truncated or unclear sentence."""
     root = Path(folder)
     parts = sorted(root.glob("speech-*.wav"))
