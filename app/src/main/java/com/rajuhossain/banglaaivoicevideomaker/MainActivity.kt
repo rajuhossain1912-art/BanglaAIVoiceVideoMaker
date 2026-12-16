@@ -855,6 +855,40 @@ private fun VideoMakerScreen() {
                 modifier = Modifier.fillMaxWidth()
             ) { Text("ভিডিও ডাউনলোড করুন") }
         }
+        if (downloadPath.isNotBlank() && currentJobId.isNotBlank()) {
+            Button(
+                onClick = {
+                    scope.launch {
+                        status = "ভিডিও শেয়ারের জন্য প্রস্তুত করা হচ্ছে। ডাউনলোড সম্পন্ন হওয়া পর্যন্ত অপেক্ষা করুন।"
+                        val baseUrl = BuildConfig.API_BASE_URL.trim().trimEnd('/')
+                        val queued = queueVideoDownloadIfNeeded(context, baseUrl, currentJobId, downloadPath)
+                        val preferences = context.getSharedPreferences("video_download_queue", Context.MODE_PRIVATE)
+                        val downloadId = preferences.getLong(currentJobId, -1L)
+                        if (!queued || downloadId < 0L) {
+                            status = "ভিডিও ডাউনলোড শুরু করা যায়নি। পরে আবার চেষ্টা করুন।"
+                        } else {
+                            val uri = awaitDownloadedVideoUri(context, downloadId)
+                            if (uri == null) {
+                                status = "ভিডিও ডাউনলোড সম্পন্ন হয়নি। ইন্টারনেট ও Downloads ফোল্ডার পরীক্ষা করে আবার চেষ্টা করুন।"
+                            } else {
+                                try {
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "video/mp4"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(Intent.createChooser(sendIntent, "ভিডিও শেয়ার করুন"))
+                                    status = "ভিডিও শেয়ার করার অ্যাপ নির্বাচন করুন।"
+                                } catch (_: Exception) {
+                                    status = "ফোনে ভিডিও শেয়ার করার উপযুক্ত অ্যাপ পাওয়া যায়নি। Downloads থেকে ভিডিওটি শেয়ার করুন।"
+                                }
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("অন্যান্য অ্যাপে ভিডিও শেয়ার করুন") }
+        }
         if (currentJobId.isNotBlank()) {
             Button(
                 onClick = {
@@ -1512,6 +1546,29 @@ private fun queueVideoDownloadIfNeeded(context: Context, baseUrl: String, jobId:
     } catch (_: Exception) {
         false
     }
+}
+
+private suspend fun awaitDownloadedVideoUri(context: Context, downloadId: Long): Uri? {
+    val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+    repeat(180) {
+        val result = withContext(Dispatchers.IO) {
+            manager.query(DownloadManager.Query().setFilterById(downloadId)).use { cursor ->
+                if (!cursor.moveToFirst()) {
+                    0 to null
+                } else {
+                    val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                    val uri = if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                        manager.getUriForDownloadedFile(downloadId)
+                    } else null
+                    status to uri
+                }
+            }
+        }
+        if (result.first == DownloadManager.STATUS_FAILED) return null
+        if (result.second != null) return result.second
+        delay(1000)
+    }
+    return null
 }
 
 private fun isInternetAvailable(context: Context): Boolean {
