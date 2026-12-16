@@ -7656,6 +7656,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 22. Post Checkout source: success
   - Step 23. Complete job: success
 
+
+### Source update — 2026-12-16T17:57:23.589Z
+- Branch: `main`
+- Push range: `895ebc33425b6fc4fd5485fa2c5dacaf607c8796` → `15867d66c028d1bb700e31dd8260e937627699e8`
+- Pushed by: rajuhossain1912-art
+- Commit: [15867d66c028](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/15867d66c028d1bb700e31dd8260e937627699e8) — Stop wasting render time on retired or persistently failing image providers (#153)
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_image_provider_failure_cooldowns.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
