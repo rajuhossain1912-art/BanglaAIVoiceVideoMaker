@@ -63,3 +63,26 @@ class FinalSceneMismatchReportTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UniversalVisualPromptTests(unittest.TestCase):
+    def test_unknown_subject_does_not_default_to_education(self):
+        prompt = video_app._english_visual_prompt("একটি অজানা বিষয় নিয়ে আলোচনা")
+        self.assertIn("user-requested video", prompt)
+        self.assertNotIn("educational video", prompt)
+        self.assertNotIn("educational scene", prompt)
+
+    def test_visual_prompt_supports_non_educational_genres(self):
+        prompt = video_app._english_visual_prompt(
+            "একটি প্রেমের গল্পে দুজন মানুষের দেখা হওয়া",
+            "A cinematic romantic scene with two people meeting at a riverside"
+        )
+        self.assertIn("user-requested video", prompt)
+        self.assertIn("romantic", prompt)
+        self.assertNotIn("educational video", prompt)
+
+    def test_planner_prompt_is_not_limited_to_educational_content(self):
+        import inspect
+        source = inspect.getsource(video_app._plan_scene_visual_prompts)
+        self.assertIn("ANY subject, genre, or audience", source)
+        self.assertNotIn("Bangladeshi educational video", source)
