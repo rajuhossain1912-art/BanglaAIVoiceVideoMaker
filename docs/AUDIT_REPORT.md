@@ -7309,6 +7309,16 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-16T16:26:20.353Z
+- Branch: `main`
+- Push range: `0adc20881ebebf379fe5b2b9ba171a8dc78db055` → `0e78215e531898ffecfd88e4e2374f6ba413287d`
+- Pushed by: rajuhossain1912-art
+- Commit: [0e78215e5318](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/0e78215e531898ffecfd88e4e2374f6ba413287d) — Record TTS provider and voice in segment diagnostics (#147)
+- Changed files:
+  - `backend/app.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
