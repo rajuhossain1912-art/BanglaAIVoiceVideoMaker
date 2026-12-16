@@ -43,6 +43,37 @@ class SceneImageSimilarityTests(unittest.TestCase):
     def test_semantic_review_zero_scenes_is_empty(self):
         self.assertEqual(video_app._semantic_review_indices(0), set())
 
+    def test_disability_rights_visual_context_is_detected_from_global_topic(self):
+        self.assertTrue(
+            video_app._is_disability_rights_visual_context(
+                "সবার সমান অধিকার নিশ্চিত করতে হবে",
+                "Overall topic: Disability Rights and Equality",
+            )
+        )
+
+    def test_bengali_disability_terms_select_disability_rights_visual_context(self):
+        for phrase in ("দৃষ্টিপ্রতিবন্ধী ব্যক্তির অধিকার", "হুইলচেয়ার ব্যবহারকারীর প্রবেশগম্যতা", "সাদা ছড়ি ব্যবহারকারী"):
+            self.assertTrue(video_app._is_disability_rights_visual_context(phrase, ""))
+
+    def test_generic_equality_alone_does_not_assume_disability(self):
+        self.assertFalse(video_app._is_disability_rights_visual_context("সমান সুযোগ ও ন্যায়বিচার সবার অধিকার", ""))
+
+    def test_topic_graphic_uses_global_disability_context_for_short_scene(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            output = video_app.make_background(
+                "সবার সমান অধিকার নিশ্চিত করতে হবে",
+                folder,
+                force_topic_graphic=True,
+                topic_context="Overall topic: Disability Rights and Equality",
+            )
+            self.assertTrue(output.is_file())
+            with Image.open(output) as rendered:
+                self.assertEqual(rendered.size, (360, 640))
+                self.assertGreater(len(set(rendered.convert("RGB").getdata())), 8)
+            metadata = json.loads((folder / "scene-source.json").read_text(encoding="utf-8"))
+            self.assertEqual(metadata["source"], "topic_graphic")
+
     def test_bengali_bus_keyword_does_not_match_inside_biswas(self):
         self.assertFalse(video_app._contains_visual_term("নিজের ওপর বিশ্বাস রাখুন", "বাস"))
         self.assertTrue(video_app._contains_visual_term("বাসস্ট্যান্ডে একটি বাস দাঁড়িয়ে আছে", "বাস"))
