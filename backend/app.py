@@ -3242,12 +3242,19 @@ def _scene_mismatch_retry_prompt(narration: str, visual_prompt: Optional[str], r
 def _is_disability_rights_visual_context(script, topic_context=""):
     """Recognize disability-rights context even when an individual scene is a short clause."""
     text = re.sub(r"\s+", " ", str(script or "") + " " + str(topic_context or "")).lower()
-    terms = (
+    bengali_terms = (
         "প্রতিবন্ধ", "দৃষ্টিপ্রতিবন্ধ", "দৃষ্টি প্রতিবন্ধ", "সাদা ছড়ি", "সাদা ছড়ি",
         "হুইলচেয়ার", "হুইলচেয়ার", "প্রবেশগম্যতা", "প্রবেশগম্য", "অন্তর্ভুক্তি",
+    )
+    english_terms = (
         "disability", "disabled", "visually impaired", "wheelchair", "accessibility", "blind",
     )
-    return any(_contains_visual_term(text, term) for term in terms)
+    # Bengali words commonly take attached suffixes; substring matching is
+    # intentional here so inflected forms such as দৃষ্টিপ্রতিবন্ধী are detected.
+    return (
+        any(term in text for term in bengali_terms)
+        or any(_contains_visual_term(text, term) for term in english_terms)
+    )
 
 def make_background(script: str, folder: Path, model_visual_prompt: Optional[str] = None, force_topic_graphic: bool = False, force_licensed_contextual: bool = False, prefer_licensed_contextual: bool = False, variation_seed: int = 0, scene_index: Optional[int] = None, topic_context: str = ""):
     # Small canvas is intentional: keep peak memory below Render Free's 512 MiB limit.
