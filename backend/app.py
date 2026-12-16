@@ -2720,7 +2720,7 @@ def _plan_scene_visual_prompts(scenes, context_scenes=None, context_offset=0, br
     if cache_key in LANGUAGE_MODEL_VISUAL_CACHE:
         return LANGUAGE_MODEL_VISUAL_CACHE[cache_key]
     prompt = (
-        "You are a strict visual storyboard planner for a Bangladeshi educational video. "
+        "You are a strict visual storyboard planner for a video on ANY subject, genre, or audience. "
         "For EACH input scene, create exactly one concrete, photorealistic image prompt depicting the main subject or action explicitly stated in THAT scene. "
         "Understand the narration as a connected story. Use context_before and context_after to resolve pronouns, implied subjects, people, places, and cause-and-effect, so the image fits what is being said. Use video_level_context only to understand overall topic, tone and audience; never let research snippets or global context replace the exact current scene subject. "
         "Depict the main action in the current scene text; neighboring context may clarify it but must not replace or blend the current scene subject. "
@@ -2816,7 +2816,7 @@ def _english_visual_prompt(script: str, model_visual_prompt: Optional[str] = Non
         concepts = [planner_detail]
     if not concepts:
         english_words = re.findall(r"[A-Za-z]{3,}", (script or "")[:500])
-        subject = "a realistic educational scene in Bangladesh"
+        subject = "a realistic scene faithfully illustrating the narrated subject and action"
         if english_words:
             subject += " related to " + " ".join(english_words[:8])
         concepts = [subject]
@@ -2840,7 +2840,7 @@ def _english_visual_prompt(script: str, model_visual_prompt: Optional[str] = Non
         )
     return (
         "Main subject and action, which must be clearly visible: " + subject + ". "
-        "Create one coherent vertical 9:16 documentary photograph for a Bangladeshi educational video. "
+        "Create one coherent vertical 9:16 documentary-style visual for the user-requested video, matching its subject, genre, audience, and mood. "
         + exclusions +
         "The main subject must be large, recognizable, in focus, and visibly doing the described action; "
         "show the actual named object, person, place, or activity rather than a symbolic substitute. "
