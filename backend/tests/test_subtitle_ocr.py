@@ -2,6 +2,7 @@ import re
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -245,6 +246,17 @@ class SubtitleOcrLanguageFallbackTests(unittest.TestCase):
                     recognized,
                     f"Production-rendered active word {word!r} was not OCR-matched: {'; '.join(diagnostics)}",
                 )
+
+
+
+class SubtitleOcrTimeBudgetTests(unittest.TestCase):
+    def test_ocr_time_budget_allows_work_before_deadline(self):
+        with patch.object(video_app.time, "monotonic", return_value=100.0):
+            self.assertFalse(video_app._subtitle_ocr_budget_exceeded(90.0, 240.0))
+
+    def test_ocr_time_budget_stops_work_at_deadline(self):
+        with patch.object(video_app.time, "monotonic", return_value=330.0):
+            self.assertTrue(video_app._subtitle_ocr_budget_exceeded(90.0, 240.0))
 
 
 if __name__ == "__main__":
