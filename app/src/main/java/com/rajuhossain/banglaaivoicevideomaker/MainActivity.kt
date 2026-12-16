@@ -1531,7 +1531,35 @@ private fun getVideoReport(baseUrl: String, jobId: String): JSONObject {
 private fun queueVideoDownloadIfNeeded(context: Context, baseUrl: String, jobId: String, downloadPath: String): Boolean {
     if (downloadPath.isBlank() || !downloadPath.startsWith("/")) return false
     val preferences = context.getSharedPreferences("video_download_queue", Context.MODE_PRIVATE)
-    if (preferences.contains(jobId)) return true
+    val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+
+    // Reuse an active or successful download, but discard stale IDs so a
+    // previous failed/removed download cannot permanently block a retry.
+    val existingId = preferences.getLong(jobId, -1L)
+    if (existingId >= 0L) {
+        val existingStatus = try {
+            manager.query(DownloadManager.Query().setFilterById(existingId)).use { cursor ->
+                if (!cursor.moveToFirst()) {
+                    null
+                } else {
+                    cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+        if (existingStatus in setOf(
+                DownloadManager.STATUS_PENDING,
+                DownloadManager.STATUS_RUNNING,
+                DownloadManager.STATUS_PAUSED,
+                DownloadManager.STATUS_SUCCESSFUL
+            )
+        ) {
+            return true
+        }
+        preferences.edit().remove(jobId).apply()
+    }
+
     val request = DownloadManager.Request(Uri.parse(baseUrl.trim().trimEnd('/') + downloadPath))
         .setTitle("Bangla AI ভিডিও")
         .setDescription("তৈরি হওয়া ভিডিও ফোনে সংরক্ষণ হচ্ছে")
@@ -1539,7 +1567,6 @@ private fun queueVideoDownloadIfNeeded(context: Context, baseUrl: String, jobId:
         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
         .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "BanglaAI-" + jobId + ".mp4")
     return try {
-        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val downloadId = manager.enqueue(request)
         preferences.edit().putLong(jobId, downloadId).apply()
         true
