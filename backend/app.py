@@ -5239,6 +5239,12 @@ def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path
                 result.stdout, panel_height, panel_step, len(batch)
             )
             for panel_index, found_tokens in enumerate(panels):
+                if _subtitle_ocr_budget_exceeded(started_at):
+                    return {
+                        "status": "unavailable", "frames_checked": offset + panel_index,
+                        "words_detected": words_detected, "words_missing": None,
+                        "reason": "সাবটাইটেল OCR-এর নির্ধারিত ৪ মিনিটের সময়সীমা শেষ হয়েছে; ভিডিওর কাজ অনির্দিষ্ট সময় আটকে রাখা হয়নি।",
+                    }
                 global_index = offset + panel_index
                 expected_tokens = _normalize_transcript_tokens(raw_words[global_index])
                 bounds = highlight_bounds[panel_index]
@@ -5268,7 +5274,7 @@ def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path
                             return {
                                 "status": "unavailable", "frames_checked": offset + panel_index,
                                 "words_detected": words_detected, "words_missing": None,
-                                "reason": "সাবটাইটেলের একটি অস্পষ্ট শব্দের প্রাসঙ্গিক OCR ২০ সেকেন্ডে সম্পূর্ণ হয়নি; পরীক্ষা নিরাপদে বন্ধ রাখা হয়েছে।",
+                                "reason": "সাবটাইটেলের একটি অস্পষ্ট শব্দের প্রাসঙ্গিক OCR ১০ সেকেন্ডে সম্পূর্ণ হয়নি; পরীক্ষা নিরাপদে বন্ধ রাখা হয়েছে।",
                             }
                         if context_result.returncode != 0:
                             return {
