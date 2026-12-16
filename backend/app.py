@@ -3241,7 +3241,7 @@ def _scene_mismatch_retry_prompt(narration: str, visual_prompt: Optional[str], r
 
 def _is_disability_rights_visual_context(script, topic_context=""):
     """Recognize disability-rights context even when an individual scene is a short clause."""
-    text = re.sub(r"\\s+", " ", str(script or "") + " " + str(topic_context or "")).lower()
+    text = re.sub(r"\s+", " ", str(script or "") + " " + str(topic_context or "")).lower()
     terms = (
         "প্রতিবন্ধ", "দৃষ্টিপ্রতিবন্ধ", "দৃষ্টি প্রতিবন্ধ", "সাদা ছড়ি", "সাদা ছড়ি",
         "হুইলচেয়ার", "হুইলচেয়ার", "প্রবেশগম্যতা", "প্রবেশগম্য", "অন্তর্ভুক্তি",
