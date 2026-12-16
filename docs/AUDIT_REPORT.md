@@ -7448,6 +7448,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-16T16:41:50.283Z
+- Branch: `main`
+- Push range: `5b63fc4f37214a9b1428687ee0b0655c38fa335c` → `9b0bac211eb0273800a048c91cbe0688064bd8f8`
+- Pushed by: rajuhossain1912-art
+- Commit: [9b0bac211eb0](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/9b0bac211eb0273800a048c91cbe0688064bd8f8) — Use disability-rights context for topic graphics (#149)
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_scene_graphic_variation.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
