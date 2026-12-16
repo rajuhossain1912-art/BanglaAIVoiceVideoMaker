@@ -3239,7 +3239,17 @@ def _scene_mismatch_retry_prompt(narration: str, visual_prompt: Optional[str], r
     return (grounded_prompt[:620].rstrip() + instruction)[:1050]
 
 
-def make_background(script: str, folder: Path, model_visual_prompt: Optional[str] = None, force_topic_graphic: bool = False, force_licensed_contextual: bool = False, prefer_licensed_contextual: bool = False, variation_seed: int = 0, scene_index: Optional[int] = None):
+def _is_disability_rights_visual_context(script, topic_context=""):
+    """Recognize disability-rights context even when an individual scene is a short clause."""
+    text = re.sub(r"\\s+", " ", str(script or "") + " " + str(topic_context or "")).lower()
+    terms = (
+        "প্রতিবন্ধ", "দৃষ্টিপ্রতিবন্ধ", "দৃষ্টি প্রতিবন্ধ", "সাদা ছড়ি", "সাদা ছড়ি",
+        "হুইলচেয়ার", "হুইলচেয়ার", "প্রবেশগম্যতা", "প্রবেশগম্য", "অন্তর্ভুক্তি",
+        "disability", "disabled", "visually impaired", "wheelchair", "accessibility", "blind",
+    )
+    return any(_contains_visual_term(text, term) for term in terms)
+
+def make_background(script: str, folder: Path, model_visual_prompt: Optional[str] = None, force_topic_graphic: bool = False, force_licensed_contextual: bool = False, prefer_licensed_contextual: bool = False, variation_seed: int = 0, scene_index: Optional[int] = None, topic_context: str = ""):
     # Small canvas is intentional: keep peak memory below Render Free's 512 MiB limit.
     width, height = 360, 640
     # Track the final source for this scene separately from provider-level attempt logs.
@@ -3348,7 +3358,7 @@ def make_background(script: str, folder: Path, model_visual_prompt: Optional[str
         # for every scene when free image-generation providers are unavailable.
         image = Image.new("RGB", (width, height))
         draw = ImageDraw.Draw(image)
-        text = (script or "").lower()
+        text = (str(script or "") + " " + str(topic_context or "")).lower()
         themes = [
             (("পরিশ্রম", "চেষ্টা", "সাফল্য", "সফল", "বিশ্বাস", "স্বপ্ন", "আশা", "সাহস", "ভবিষ্যৎ", "ভবিষ্যত", "লক্ষ্য", "অধ্যবসায়", "অধ্যবসায়", "কঠিন পরিস্থিতি", "হাল ছেড়ে", "হাল ছেড়ে", "ব্যর্থতা", "ব্যর্থ", "ধৈর্য", "আত্মবিশ্বাস", "never give up", "failure", "perseverance", "motivation"), (35, 91, 75), "motivation"),
             (("ট্রেন", "রেল", "রেলগাড়ি", "রেলগাড়ি", "রেলওয়ে", "রেলওয়ে", "স্টেশন", "train", "railway", "station"), (44, 77, 110), "rail"),
@@ -3364,7 +3374,11 @@ def make_background(script: str, folder: Path, model_visual_prompt: Optional[str
             (("বই", "শিক্ষা", "স্কুল", "শিক্ষার্থী", "education", "book"), (95, 63, 128), "education"),
             (("বাংলাদেশ", "দেশ", "জাতীয়", "বাংলা", "bangladesh"), (24, 111, 73), "bangladesh"),
         ]
-        theme = next(((keywords, color, name) for keywords, color, name in themes if any(_contains_visual_term(text, k) for k in keywords)), None)
+        theme = (
+            ((), (24, 100, 91), "disability_rights")
+            if _is_disability_rights_visual_context(script, topic_context)
+            else next(((keywords, color, name) for keywords, color, name in themes if any(_contains_visual_term(text, k) for k in keywords)), None)
+        )
         if theme:
             base_color, theme_name = theme[1], theme[2]
         else:
@@ -3385,7 +3399,28 @@ def make_background(script: str, folder: Path, model_visual_prompt: Optional[str
             color = tuple(max(0, min(255, int(channel * (0.72 + ratio * 0.48)))) for channel in base_color)
             draw.line((0, y, width, y), fill=color)
         # A large, legible subject symbol gives the fallback a scene-specific composition.
-        if theme_name == "motivation":
+        if theme_name == "disability_rights":
+            # Inclusive community scene: a cane user, a wheelchair user, and an accessible entrance.
+            draw.rectangle((38, 210, 322, 485), fill=(222, 231, 226), outline=(250, 250, 245), width=7)
+            draw.rectangle((145, 292, 222, 485), fill=(92, 119, 111), outline=(245, 245, 235), width=5)
+            draw.rectangle((164, 315, 205, 485), fill=(43, 65, 69))
+            draw.polygon([(20, 520), (145, 520), (222, 485), (250, 485), (170, 555), (20, 555)], fill=(222, 194, 145), outline=(250, 235, 205))
+            draw.ellipse((72, 235, 116, 279), fill=(93, 61, 46))
+            draw.polygon([(70, 278), (117, 278), (132, 390), (57, 390)], fill=(34, 93, 132))
+            draw.line((83, 310, 45, 370), fill=(93, 61, 46), width=13)
+            draw.line((111, 310, 137, 350), fill=(93, 61, 46), width=13)
+            draw.line((82, 385, 75, 475), fill=(40, 45, 48), width=14)
+            draw.line((111, 385, 122, 475), fill=(40, 45, 48), width=14)
+            draw.line((137, 350, 164, 490), fill=(248, 248, 238), width=6)
+            draw.ellipse((222, 382, 306, 466), outline=(28, 48, 57), width=9)
+            draw.ellipse((238, 258, 278, 298), fill=(111, 75, 55))
+            draw.polygon([(231, 298), (281, 298), (292, 366), (224, 366)], fill=(155, 76, 66))
+            draw.line((240, 350, 214, 390), fill=(111, 75, 55), width=12)
+            draw.line((274, 350, 295, 385), fill=(111, 75, 55), width=12)
+            draw.line((238, 365, 270, 382), fill=(35, 43, 48), width=12)
+            draw.line((270, 382, 291, 382), fill=(35, 43, 48), width=10)
+            draw.ellipse((202, 390, 222, 410), fill=(35, 43, 48))
+        elif theme_name == "motivation":
             # Use several distinct human-action illustrations so fallback scenes do
             # not become the same sun-and-mountain card throughout a narration.
             variant = max(0, int(variation_seed)) % 3
@@ -4165,7 +4200,7 @@ def make_scene_backgrounds(script: str, folder: Path, progress_callback=None, du
         background = make_background(
             scene_text, scene_dir, scene_visual_prompt,
             prefer_licensed_contextual=prefer_licensed,
-            variation_seed=index, scene_index=index + 1
+            variation_seed=index, scene_index=index + 1, topic_context=brain_context
         )
         # Inspect every selected AI-generated or licensed contextual photograph.
         # Local topic graphics remain explicitly unreviewed and cannot pass the
@@ -4201,7 +4236,7 @@ def make_scene_backgrounds(script: str, folder: Path, progress_callback=None, du
                 )
                 retry_background = make_background(
                     scene_text, scene_dir, correction, variation_seed=index + len(visual_scenes),
-                    scene_index=index + 1
+                    scene_index=index + 1, topic_context=brain_context
                 )
                 retry_review = _review_generated_image_against_scene(retry_background, scene_text, correction)
                 if retry_review is None:
@@ -4210,7 +4245,7 @@ def make_scene_backgrounds(script: str, folder: Path, progress_callback=None, du
                     print(f"IMAGE_REVIEW action=replace_unverified_retry scene={index + 1}", flush=True)
                     background = make_background(
                         scene_text, scene_dir, force_topic_graphic=True,
-                        variation_seed=index, scene_index=index + 1
+                        variation_seed=index, scene_index=index + 1, topic_context=brain_context
                     )
                 elif retry_review["match"]:
                     scene_review_status = "retry_matched"
@@ -4223,7 +4258,7 @@ def make_scene_backgrounds(script: str, folder: Path, progress_callback=None, du
                     print(f"IMAGE_REVIEW action=try_licensed_recovery scene={index + 1}", flush=True)
                     licensed_background = make_background(
                         scene_text, scene_dir, correction, force_licensed_contextual=True,
-                        variation_seed=index, scene_index=index + 1
+                        variation_seed=index, scene_index=index + 1, topic_context=brain_context
                     )
                     licensed_source_info = {}
                     try:
@@ -4250,7 +4285,7 @@ def make_scene_backgrounds(script: str, folder: Path, progress_callback=None, du
                         print(f"IMAGE_REVIEW action=licensed_recovery_not_verified scene={index + 1}", flush=True)
                         background = make_background(
                             scene_text, scene_dir, force_topic_graphic=True,
-                            variation_seed=index, scene_index=index + 1
+                            variation_seed=index, scene_index=index + 1, topic_context=brain_context
                         )
         elif index in review_indices:
             print(f"IMAGE_REVIEW skipped scene={index + 1} reason=non_photographic_source source={review_source}", flush=True)
@@ -4264,7 +4299,7 @@ def make_scene_backgrounds(script: str, folder: Path, progress_callback=None, du
             distinct_background = make_background(
                 scene_text, scene_dir, distinct_prompt,
                 variation_seed=index + len(visual_scenes) * 3 + 17,
-                scene_index=index + 1
+                scene_index=index + 1, topic_context=brain_context
             )
             if any(_scene_images_too_similar(distinct_background, prior) for prior in backgrounds):
                 # Before falling back to a vector graphic, make one independent
@@ -4275,7 +4310,7 @@ def make_scene_backgrounds(script: str, folder: Path, progress_callback=None, du
                     scene_text, scene_dir, distinct_prompt,
                     force_licensed_contextual=True,
                     variation_seed=index + len(visual_scenes) * 5 + 29,
-                    scene_index=index + 1
+                    scene_index=index + 1, topic_context=brain_context
                 )
                 licensed_source_info = {}
                 try:
@@ -4329,7 +4364,7 @@ def make_scene_backgrounds(script: str, folder: Path, progress_callback=None, du
                         )
                         background = make_background(
                             scene_text, scene_dir, force_topic_graphic=True,
-                            variation_seed=index, scene_index=index + 1
+                            variation_seed=index, scene_index=index + 1, topic_context=brain_context
                         )
                 else:
                     duplicate_retry_action = "topic_graphic_after_duplicate_retry"
@@ -4338,7 +4373,7 @@ def make_scene_backgrounds(script: str, folder: Path, progress_callback=None, du
                     print(f"IMAGE_SCENE repeated_image index={index + 1} action=use_topic_graphic_after_licensed_retry", flush=True)
                     background = make_background(
                         scene_text, scene_dir, force_topic_graphic=True,
-                        variation_seed=index, scene_index=index + 1
+                        variation_seed=index, scene_index=index + 1, topic_context=brain_context
                     )
             else:
                 distinct_source_info = {}
@@ -4374,7 +4409,7 @@ def make_scene_backgrounds(script: str, folder: Path, progress_callback=None, du
                         print(f"IMAGE_REVIEW duplicate_retry=mismatch scene={index + 1} action=use_topic_graphic", flush=True)
                         background = make_background(
                             scene_text, scene_dir, force_topic_graphic=True,
-                            variation_seed=index, scene_index=index + 1
+                            variation_seed=index, scene_index=index + 1, topic_context=brain_context
                         )
                 else:
                     background = distinct_background
