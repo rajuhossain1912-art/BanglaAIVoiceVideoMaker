@@ -2921,26 +2921,47 @@ IMAGE_PROVIDER_COOLDOWN_LOCK = threading.Lock()
 
 
 def _image_provider_cooldown_seconds(error=None, response_detail=""):
-    """Avoid retrying exhausted daily quotas until the next UTC day."""
+    """Avoid repeated calls to exhausted or persistently invalid free providers."""
     detail = str(response_detail or "").lower()
     if isinstance(error, urllib.error.HTTPError):
         if error.code == 429 and (
             "daily free allocation" in detail
             or "used up your daily" in detail
             or "daily allocation" in detail
+            or "daily quota" in detail
         ):
             seconds_until_utc_midnight = 86400 - (time.time() % 86400)
             return int(seconds_until_utc_midnight) + 300
-        if error.code in (401, 403, 402, 429):
-            return 900
+        if error.code in (401, 402, 403):
+            return 6 * 60 * 60
+        if error.code == 429:
+            return 15 * 60
         if error.code == 400:
-            return 180
+            return 6 * 60 * 60
         return 60
     if isinstance(error, TimeoutError):
         return 90
     if error is None:
         return 90
     return 60
+
+
+def _configured_cloudflare_image_models():
+    """Return configured image models, excluding known retired model IDs."""
+    configured = os.getenv(
+        "CLOUDFLARE_IMAGE_MODELS",
+        "@cf/black-forest-labs/flux-1-schnell",
+    )
+    retired = {
+        "@cf/lykon/dreamshaper-8-lcm",
+        "@cf/bytedance/stable-diffusion-xl-lightning",
+    }
+    models = [item.strip() for item in configured.split(",") if item.strip()]
+    active = [model for model in dict.fromkeys(models) if model not in retired]
+    for model in models:
+        if model in retired:
+            print(f"IMAGE_PROVIDER skipped=Cloudflare-Image-{model} reason=retired_model", flush=True)
+    return active
 
 def _set_image_search_provider_cooldown(provider_key: str, error=None, response_detail=""):
     """Apply a bounded provider cooldown after public image search auth/quota/rate failures."""
@@ -3002,12 +3023,7 @@ def find_cloudflare_generated_image(script: str, folder: Path, model_visual_prom
     if not account_id or not api_token:
         return None, ""
     prompt = _english_visual_prompt(script, model_visual_prompt)
-    models = [
-        item.strip() for item in os.getenv(
-            "CLOUDFLARE_IMAGE_MODELS",
-            "@cf/black-forest-labs/flux-1-schnell,@cf/lykon/dreamshaper-8-lcm,@cf/bytedance/stable-diffusion-xl-lightning"
-        ).split(",") if item.strip()
-    ]
+    models = _configured_cloudflare_image_models()
     for model in list(dict.fromkeys(models)):
         provider_key = "Cloudflare-Image-" + model
         with IMAGE_PROVIDER_COOLDOWN_LOCK:
