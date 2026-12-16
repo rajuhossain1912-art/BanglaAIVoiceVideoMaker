@@ -5773,6 +5773,31 @@ def _scene_audit_status_label(scene):
     return labels.get(status, "চূড়ান্ত ছবির যাচাইয়ের অবস্থা অনির্দিষ্ট")
 
 
+
+def _final_scene_review_counts(scene_audit):
+    """Count outcomes for the final selected image once per scene."""
+    counts = {
+        "total": 0, "matched": 0, "mismatched": 0,
+        "unavailable": 0, "not_reviewed": 0,
+    }
+    if not isinstance(scene_audit, list):
+        return counts
+    for item in scene_audit:
+        if not isinstance(item, dict):
+            continue
+        counts["total"] += 1
+        status = str(item.get("final_visual_status") or item.get("semantic_status") or "not_reviewed")
+        if status in ("matched", "retry_matched"):
+            counts["matched"] += 1
+        elif status in ("mismatched", "retry_mismatched", "topic_graphic_mismatched"):
+            counts["mismatched"] += 1
+        elif status in ("unavailable", "retry_unavailable", "topic_graphic_unavailable"):
+            counts["unavailable"] += 1
+        else:
+            counts["not_reviewed"] += 1
+    return counts
+
+
 def _unresolved_final_scene_mismatches(scene_audit):
     """Count only mismatches in the final selected images, not recovered first attempts."""
     if not isinstance(scene_audit, list):
@@ -6951,13 +6976,21 @@ def video_quality_report(job_id: str):
             f"{image_source_counts['topic_graphic']}টি বিষয়ভিত্তিক বিকল্প গ্রাফিক ব্যবহার হয়েছে। "
         )
     if semantic_review["reviewed"] > 0:
+        final_image_counts = _final_scene_review_counts(scene_audit)
         report_text += (
-            f"ছবির বিষয়বস্তু যাচাইয়ে {semantic_review['reviewed']}টি নির্বাচিত ছবি পরীক্ষা করা হয়েছে। "
-            f"প্রথম পরীক্ষায় {semantic_review['matched']}টি মিলেছে এবং "
+            f"ছবির প্রথম পর্যালোচনায় {semantic_review['reviewed']}টি মূল নির্বাচিত ছবি পরীক্ষা করা হয়েছে। "
+            f"সেই প্রথম প্রচেষ্টায় {semantic_review['matched']}টি মিলেছে এবং "
             f"{semantic_review['mismatched']}টি মেলেনি। "
-            f"{semantic_review['retried']}টি ছবির জন্য নতুন ছবি তৈরির চেষ্টা হয়েছে; "
-            f"পুনরায় যাচাইয়ে {semantic_review['retry_matched']}টি মিলেছে এবং "
-            f"{semantic_review['retry_mismatched']}টি এখনো মেলেনি। "
+            f"{semantic_review['retried']}টি দৃশ্যে নতুন ছবি তৈরির চেষ্টা হয়েছে। "
+            f"পুনরায় তৈরির ছবিগুলোর পর্যালোচনা-প্রচেষ্টায় {semantic_review['retry_matched']}টি মিল "
+            f"এবং {semantic_review['retry_mismatched']}টি অমিল নথিভুক্ত হয়েছে। "
+            "একই দৃশ্যে একাধিক বিকল্প ছবি পরীক্ষা হতে পারে; তাই এই প্রচেষ্টার সংখ্যা যোগ করে "
+            "মোট চূড়ান্ত ছবির সংখ্যা নির্ধারণ করা যাবে না। "
+            f"শেষে নির্বাচিত {final_image_counts['total']}টি ছবির একবার-প্রতি-দৃশ্য ফল: "
+            f"{final_image_counts['matched']}টি মিলেছে, "
+            f"{final_image_counts['mismatched']}টি মেলেনি, "
+            f"{final_image_counts['unavailable']}টির যাচাইয়ের উত্তর পাওয়া যায়নি এবং "
+            f"{final_image_counts['not_reviewed']}টি যাচাই হয়নি। "
         )
         if semantic_review["unavailable"]:
             report_text += f"{semantic_review['unavailable']}টি যাচাইয়ের উত্তর পাওয়া যায়নি। "

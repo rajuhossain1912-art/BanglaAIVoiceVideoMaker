@@ -43,6 +43,19 @@ class FinalSceneMismatchReportTests(unittest.TestCase):
         audit = [{"final_visual_status": "topic_graphic_mismatched"}]
         self.assertEqual(video_app._unresolved_final_scene_mismatches(audit), 1)
 
+
+    def test_final_scene_counts_are_once_per_selected_scene_not_retry_attempts(self):
+        audit = [
+            {"semantic_status": "mismatched", "final_visual_status": "retry_matched"},
+            {"semantic_status": "mismatched", "final_visual_status": "topic_graphic_mismatched"},
+            {"semantic_status": "not_reviewed", "final_visual_status": "topic_graphic_unavailable"},
+            {"semantic_status": "not_reviewed", "final_visual_status": "not_reviewed"},
+        ]
+        self.assertEqual(video_app._final_scene_review_counts(audit), {
+            "total": 4, "matched": 1, "mismatched": 1,
+            "unavailable": 1, "not_reviewed": 1,
+        })
+
     def test_successful_final_image_is_not_reported_as_mismatch(self):
         audit = [{"semantic_status": "retry_matched", "final_visual_status": "matched"}]
         self.assertEqual(video_app._unresolved_final_scene_mismatches(audit), 0)
