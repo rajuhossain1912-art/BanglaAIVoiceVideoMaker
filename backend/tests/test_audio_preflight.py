@@ -157,6 +157,41 @@ class AudioPreflightTests(unittest.TestCase):
         self.assertIn("69টি", reason)
         self.assertIn("30টি", reason)
 
+    def test_audio_failure_report_shows_bengali_retry_outcomes_and_token_counts(self):
+        reason = video_app._audio_preflight_failure_reason({
+            "status": "mismatch",
+            "similarity": 0.33,
+            "missing_tokens": 8,
+            "extra_tokens": 4,
+            "segment_diagnostics": [
+                {
+                    "index": 1,
+                    "characters": 42,
+                    "similarity": 0.2,
+                    "missing_tokens": ["শব্দ", "বাক্য"],
+                    "extra_tokens": ["ভুল"],
+                    "retry_status": "selected",
+                    "retry_similarity": 0.9,
+                    "transcript_preview": "সংশোধিত প্রতিলিপি",
+                },
+                {
+                    "index": 2,
+                    "characters": 25,
+                    "similarity": 0.3,
+                    "missing_tokens": ["আরেকটি"],
+                    "extra_tokens": [],
+                    "retry_status": "not_better",
+                    "retry_similarity": 0.3,
+                },
+            ],
+        })
+
+        self.assertIn("অনুপস্থিত 2টি ও অতিরিক্ত 1টি", reason)
+        self.assertIn("উন্নত পুনঃপরীক্ষার ফল নেওয়া হয়েছে", reason)
+        self.assertIn("পুনঃপরীক্ষার মিল 90.0 শতাংশ", reason)
+        self.assertIn("পুনঃপরীক্ষায় ভালো ফল না পাওয়ায় প্রথম ফল রাখা হয়েছে", reason)
+        self.assertIn("বাংলা কণ্ঠের পুনঃপরীক্ষার সারাংশ", reason)
+
     def test_audio_failure_report_distinguishes_tts_submission_from_actual_speech(self):
         reason = video_app._audio_preflight_failure_reason({
             "status": "mismatch",
