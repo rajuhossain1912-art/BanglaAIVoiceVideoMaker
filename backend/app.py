@@ -2378,8 +2378,14 @@ def _cloudflare_whisper_http_error_detail(status, response_body=""):
     return f"Cloudflare Whisper HTTP {status} উত্তর দিয়েছে।"
 
 
-def transcribe_uploaded_audio(audio_path: Path, folder: Path, progress_callback=None, return_details=False, language_hint=None, vad_filter=True):
+def transcribe_uploaded_audio(audio_path: Path, folder: Path, progress_callback=None, return_details=False, language_hint=None, vad_filter=True, beam_size=5):
     """Transcribe audio-only uploads with Cloudflare Whisper in manageable two-minute chunks."""
+    try:
+        selected_beam_size = int(beam_size)
+    except (TypeError, ValueError):
+        raise ValueError("Whisper beam_size must be an integer from 1 to 10")
+    if selected_beam_size < 1 or selected_beam_size > 10:
+        raise ValueError("Whisper beam_size must be an integer from 1 to 10")
     account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
     api_token = os.getenv("CLOUDFLARE_AI_API_TOKEN", os.getenv("CLOUDFLARE_API_TOKEN", "")).strip()
     if not account_id or not api_token:
@@ -2414,6 +2420,7 @@ def transcribe_uploaded_audio(audio_path: Path, folder: Path, progress_callback=
             "task": "transcribe",
             "vad_filter": bool(vad_filter),
             "condition_on_previous_text": False,
+            "beam_size": selected_beam_size,
             "initial_prompt": "বাংলা ও ইংরেজি কথার সঠিক প্রতিলিপি লিখুন। নাম, স্থান ও প্রযুক্তিগত শব্দ যতটা সম্ভব ঠিক রাখুন।"
         }
         if language_hint in ("bn", "en"):
@@ -6141,7 +6148,8 @@ def render(job_id: str, script: str, mode: str, audio_path: Optional[Path], capt
                             JOBS[job_id]["message"] = "বাংলা কণ্ঠের শব্দ আরেকবার যাচাই করা হচ্ছে"
                         retry_transcription = transcribe_uploaded_audio(
                             audio_path, folder / "narration-audio-qc-vad-retry",
-                            return_details=True, language_hint=language_hint, vad_filter=True
+                            return_details=True, language_hint=language_hint, vad_filter=True,
+                            beam_size=8,
                         )
                         retry_verification = _audio_verification_from_transcription(
                             script, retry_transcription
