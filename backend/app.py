@@ -5139,8 +5139,13 @@ def _tesseract_crop_matches_expected_tokens(ocr_text: str, expected_tokens):
     return "".join(observed) == "".join(expected)
 
 
-def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path, batch_size: int = 4):
-    """OCR the active highlighted word in every rendered caption frame."""
+def _subtitle_ocr_budget_exceeded(started_at: float, budget_seconds: float = 240.0) -> bool:
+    """Bound OCR work so a difficult glyph cannot stall a video job indefinitely."""
+    return time.monotonic() - started_at >= max(1.0, float(budget_seconds))
+
+
+def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path, batch_size: int = 8, job_id: Optional[str] = None):
+    """OCR every active caption word with bounded retries and visible progress."""
     try:
         languages = subprocess.run(
             ["tesseract", "--list-langs"], capture_output=True, text=True, timeout=10
@@ -5185,8 +5190,21 @@ def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path
         panel_step = panel_height + panel_gap
         words_detected = 0
         missing_indices = []
+        started_at = time.monotonic()
         safe_batch_size = max(1, int(batch_size))
         for offset in range(0, len(frame_paths), safe_batch_size):
+            if _subtitle_ocr_budget_exceeded(started_at):
+                return {
+                    "status": "unavailable", "frames_checked": offset, "words_detected": words_detected,
+                    "words_missing": None,
+                    "reason": "সাবটাইটেল OCR-এর নির্ধারিত ৪ মিনিটের সময়সীমা শেষ হয়েছে; ভিডিওর কাজ অনির্দিষ্ট সময় আটকে রাখা হয়নি।",
+                }
+            if job_id:
+                with LOCK:
+                    if job_id in JOBS and JOBS[job_id].get("status") == "processing":
+                        progress = 47 + int(2 * offset / max(1, len(frame_paths)))
+                        JOBS[job_id]["progress"] = progress
+                        JOBS[job_id]["message"] = f"সাবটাইটেল OCR পরীক্ষা হচ্ছে: {offset}/{len(frame_paths)}টি শব্দ"
             batch = frame_paths[offset:offset + safe_batch_size]
             sheet = Image.new("L", (panel_width, panel_step * len(batch)), 255)
             highlight_bounds = []
@@ -5221,6 +5239,12 @@ def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path
                 result.stdout, panel_height, panel_step, len(batch)
             )
             for panel_index, found_tokens in enumerate(panels):
+                if _subtitle_ocr_budget_exceeded(started_at):
+                    return {
+                        "status": "unavailable", "frames_checked": offset + panel_index,
+                        "words_detected": words_detected, "words_missing": None,
+                        "reason": "সাবটাইটেল OCR-এর নির্ধারিত ৪ মিনিটের সময়সীমা শেষ হয়েছে; ভিডিওর কাজ অনির্দিষ্ট সময় আটকে রাখা হয়নি।",
+                    }
                 global_index = offset + panel_index
                 expected_tokens = _normalize_transcript_tokens(raw_words[global_index])
                 bounds = highlight_bounds[panel_index]
@@ -5244,13 +5268,13 @@ def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path
                         try:
                             context_result = subprocess.run(
                                 ["tesseract", str(context_path), "stdout", "-l", "ben+eng", "--psm", page_segmentation, "tsv"],
-                                capture_output=True, text=True, timeout=20,
+                                capture_output=True, text=True, timeout=10,
                             )
                         except subprocess.TimeoutExpired:
                             return {
                                 "status": "unavailable", "frames_checked": offset + panel_index,
                                 "words_detected": words_detected, "words_missing": None,
-                                "reason": "সাবটাইটেলের একটি অস্পষ্ট শব্দের প্রাসঙ্গিক OCR ২০ সেকেন্ডে সম্পূর্ণ হয়নি; পরীক্ষা নিরাপদে বন্ধ রাখা হয়েছে।",
+                                "reason": "সাবটাইটেলের একটি অস্পষ্ট শব্দের প্রাসঙ্গিক OCR ১০ সেকেন্ডে সম্পূর্ণ হয়নি; পরীক্ষা নিরাপদে বন্ধ রাখা হয়েছে।",
                             }
                         if context_result.returncode != 0:
                             return {
@@ -5280,13 +5304,13 @@ def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path
                             try:
                                 isolated_result = subprocess.run(
                                     ["tesseract", str(isolated_path), "stdout", "-l", ocr_language, "--psm", page_segmentation],
-                                    capture_output=True, text=True, timeout=15,
+                                    capture_output=True, text=True, timeout=8,
                                 )
                             except subprocess.TimeoutExpired:
                                 return {
                                     "status": "unavailable", "frames_checked": offset + panel_index,
                                     "words_detected": words_detected, "words_missing": None,
-                                    "reason": "সক্রিয় শব্দের বড় OCR পরীক্ষা ১৫ সেকেন্ডে সম্পূর্ণ হয়নি; পরীক্ষা নিরাপদে বন্ধ রাখা হয়েছে।",
+                                    "reason": "সক্রিয় শব্দের বড় OCR পরীক্ষা ৮ সেকেন্ডে সম্পূর্ণ হয়নি; পরীক্ষা নিরাপদে বন্ধ রাখা হয়েছে।",
                                 }
                             if isolated_result.returncode != 0:
                                 return {
@@ -6277,7 +6301,7 @@ def render(job_id: str, script: str, mode: str, audio_path: Optional[Path], capt
         with LOCK:
             JOBS[job_id]["progress"] = 47
             JOBS[job_id]["message"] = "প্রতিটি সাবটাইটেল ফ্রেমে বাংলা ও ইংরেজি OCR পরীক্ষা হচ্ছে"
-        subtitle_ocr = _verify_subtitle_frames_with_ocr(frame_list, script, folder)
+        subtitle_ocr = _verify_subtitle_frames_with_ocr(frame_list, script, folder, job_id=job_id)
         with LOCK:
             JOBS[job_id]["subtitle_ocr"] = subtitle_ocr
             JOBS[job_id]["progress"] = 49
