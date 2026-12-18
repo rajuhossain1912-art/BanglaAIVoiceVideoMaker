@@ -5264,7 +5264,7 @@ def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path
                     context_path = ocr_folder / f"context-{global_index:06d}.png"
                     context_panel.save(context_path, optimize=True)
                     context_verified = False
-                    for page_segmentation in ("6",):
+                    for page_segmentation in ("6", "11", "13"):
                         try:
                             context_result = subprocess.run(
                                 ["tesseract", str(context_path), "stdout", "-l", "ben+eng", "--psm", page_segmentation, "tsv"],
@@ -5300,7 +5300,7 @@ def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path
                     isolated_crop.save(isolated_path, optimize=True)
                     isolated_verified = False
                     for ocr_language in _tesseract_language_candidates(expected_tokens):
-                        for page_segmentation in ("8",):
+                        for page_segmentation in ("7", "8", "10", "11", "13"):
                             try:
                                 isolated_result = subprocess.run(
                                     ["tesseract", str(isolated_path), "stdout", "-l", ocr_language, "--psm", page_segmentation],
@@ -5310,7 +5310,7 @@ def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path
                                 return {
                                     "status": "unavailable", "frames_checked": offset + panel_index,
                                     "words_detected": words_detected, "words_missing": None,
-                                    "reason": "সক্রিয় শব্দের বড় OCR পরীক্ষা ১৫ সেকেন্ডে সম্পূর্ণ হয়নি; পরীক্ষা নিরাপদে বন্ধ রাখা হয়েছে।",
+                                    "reason": "সক্রিয় শব্দের বড় OCR পরীক্ষা ৮ সেকেন্ডে সম্পূর্ণ হয়নি; পরীক্ষা নিরাপদে বন্ধ রাখা হয়েছে।",
                                 }
                             if isolated_result.returncode != 0:
                                 return {
