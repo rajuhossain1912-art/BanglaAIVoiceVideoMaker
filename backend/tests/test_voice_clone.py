@@ -1317,3 +1317,71 @@ class EnglishQwenFallbackTests(unittest.TestCase):
             api_name="/generate_voice_clone",
         )
         fake_client.submit.return_value.result.assert_called_once_with(timeout=50.0)
+
+
+class BengaliSegmentRetryTests(unittest.TestCase):
+    def test_weak_bengali_segment_retries_with_beam_eight_and_selects_better_result(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            (root / "speech-0001.wav").write_bytes(b"audio")
+            (root / "speech-manifest.json").write_text(
+                '[{"language":"bn","text":"বাংলা পরীক্ষার বাক্য"}]',
+                encoding="utf-8",
+            )
+            first = {
+                "text": "ভুল প্রতিলিপি",
+                "word_timestamps": [{"text": "ভুল", "start": 0.1, "end": 0.4}],
+                "transcription_info": [{"word_count": 2}],
+            }
+            retry = {
+                "text": "বাংলা পরীক্ষার বাক্য",
+                "word_timestamps": [{"text": "বাংলা", "start": 0.1, "end": 0.5}],
+                "transcription_info": [{"word_count": 3}],
+            }
+            with (
+                patch.object(video_app, "duration_of", return_value=2.0),
+                patch.object(
+                    video_app, "transcribe_uploaded_audio",
+                    side_effect=[first, retry],
+                ) as transcribe,
+                patch.object(
+                    video_app, "_compare_script_transcript",
+                    side_effect=[
+                        {"similarity": 0.2, "character_similarity": 0.3,
+                         "missing_tokens": ["পরীক্ষার"], "extra_tokens": ["ভুল"]},
+                        {"similarity": 0.95, "character_similarity": 0.98,
+                         "missing_tokens": [], "extra_tokens": []},
+                    ],
+                ),
+            ):
+                result = video_app._transcribe_narration_segments(root, language_hint="bn")
+
+            self.assertEqual(result["text"], "বাংলা পরীক্ষার বাক্য")
+            self.assertEqual(result["word_timestamps"][0]["text"], "বাংলা")
+            self.assertEqual(result["segment_diagnostics"][0]["retry_status"], "selected")
+            self.assertEqual(result["segment_diagnostics"][0]["retry_similarity"], 0.95)
+            self.assertEqual(transcribe.call_count, 2)
+            self.assertEqual(transcribe.call_args.kwargs["beam_size"], 8)
+
+    def test_good_bengali_segment_does_not_make_extra_whisper_request(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            (root / "speech-0001.wav").write_bytes(b"audio")
+            (root / "speech-manifest.json").write_text(
+                '[{"language":"bn","text":"বাংলা পরীক্ষার বাক্য"}]',
+                encoding="utf-8",
+            )
+            details = {"text": "বাংলা পরীক্ষার বাক্য", "word_timestamps": []}
+            with (
+                patch.object(video_app, "duration_of", return_value=2.0),
+                patch.object(video_app, "transcribe_uploaded_audio", return_value=details) as transcribe,
+                patch.object(
+                    video_app, "_compare_script_transcript",
+                    return_value={"similarity": 0.95, "character_similarity": 0.98,
+                                  "missing_tokens": [], "extra_tokens": []},
+                ),
+            ):
+                result = video_app._transcribe_narration_segments(root, language_hint="bn")
+
+            self.assertEqual(result["segment_diagnostics"][0]["retry_status"], "not_needed")
+            transcribe.assert_called_once()

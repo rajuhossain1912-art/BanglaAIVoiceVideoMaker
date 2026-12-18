@@ -5747,8 +5747,8 @@ def _audio_verification_from_transcription(script: str, transcription):
     return result
 
 
-def _transcribe_narration_segments(folder: Path, language_hint=None, max_segments: int = 24):
-    """Transcribe generated speech chunks independently to locate a truncated or unclear sentence."""
+def _transcribe_narration_segments(folder: Path, language_hint=None, max_segments: int = 24, max_retry_segments: int = 6):
+    """Transcribe generated speech chunks independently and selectively retry weak segments."""
     root = Path(folder)
     parts = sorted(root.glob("speech-*.wav"))
     if not parts or len(parts) > max_segments:
@@ -5769,6 +5769,7 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
         manifest = []
     cursor = 0.0
     total_words = 0
+    retries_used = 0
     for index, part in enumerate(parts):
         manifest_item = (
             manifest[index]
@@ -5787,6 +5788,56 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
         text = re.sub(r"\s+", " ", str(details.get("text") or "")).strip()
         if not text:
             raise RuntimeError(f"বাক্যভিত্তিক অডিও {index + 1} থেকে কোনো প্রতিলিপি পাওয়া যায়নি।")
+
+        expected_text = str(manifest_item.get("text") or "").strip()
+        segment_comparison = (
+            _compare_script_transcript(expected_text, text) if expected_text else {}
+        )
+        retry_status = "not_needed"
+        retry_similarity = None
+        if (
+            segment_language == "bn"
+            and expected_text
+            and isinstance(segment_comparison.get("similarity"), (int, float))
+            and math.isfinite(float(segment_comparison["similarity"]))
+            and float(segment_comparison["similarity"]) < 0.78
+        ):
+            if retries_used >= max_retry_segments:
+                retry_status = "budget_exhausted"
+            else:
+                retries_used += 1
+                retry_status = "attempted"
+                retry_folder = root / "segment-audio-qc-retry-beam8" / f"segment-{index + 1:02d}"
+                try:
+                    retry_details = transcribe_uploaded_audio(
+                        part, retry_folder, return_details=True,
+                        language_hint=segment_language, vad_filter=False, beam_size=8,
+                    )
+                    retry_text = re.sub(r"\s+", " ", str(retry_details.get("text") or "")).strip()
+                    retry_comparison = (
+                        _compare_script_transcript(expected_text, retry_text) if retry_text else {}
+                    )
+                    retry_similarity = retry_comparison.get("similarity")
+                    if (
+                        retry_text
+                        and isinstance(retry_similarity, (int, float))
+                        and math.isfinite(float(retry_similarity))
+                        and float(retry_similarity) > float(segment_comparison["similarity"])
+                    ):
+                        details = retry_details
+                        text = retry_text
+                        segment_comparison = retry_comparison
+                        retry_status = "selected"
+                    else:
+                        retry_status = "not_better"
+                except Exception as retry_error:
+                    retry_status = "unavailable"
+                    print(
+                        f"NARRATION_SEGMENT_QC retry=unavailable part={index + 1} "
+                        f"error={type(retry_error).__name__}: {str(retry_error)[:100]}",
+                        flush=True,
+                    )
+
         transcripts.append(text)
         for item in details.get("word_timestamps") or []:
             if not isinstance(item, dict):
@@ -5801,10 +5852,6 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
         metadata = details.get("transcription_info")
         if isinstance(metadata, list) and metadata and isinstance(metadata[0], dict):
             total_words += int(metadata[0].get("word_count") or 0)
-        expected_text = str(manifest_item.get("text") or "").strip()
-        segment_comparison = (
-            _compare_script_transcript(expected_text, text) if expected_text else {}
-        )
         segment_diagnostics.append({
             "index": index + 1,
             "language": str(manifest_item.get("language") or ""),
@@ -5816,6 +5863,8 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
             "character_similarity": segment_comparison.get("character_similarity"),
             "missing_tokens": segment_comparison.get("missing_tokens"),
             "extra_tokens": segment_comparison.get("extra_tokens"),
+            "retry_status": retry_status,
+            "retry_similarity": retry_similarity,
             "characters": len(text),
             "words": len(re.findall(r"\S+", text)),
             "duration": round(segment_duration, 2),
@@ -5823,7 +5872,7 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
         })
         print(
             f"NARRATION_SEGMENT_QC part={index + 1}/{len(parts)} "
-            f"transcript_chars={len(text)} duration={segment_duration:.2f}s",
+            f"transcript_chars={len(text)} retry={retry_status} duration={segment_duration:.2f}s",
             flush=True,
         )
         cursor += segment_duration
@@ -5840,7 +5889,6 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
         },
         "segment_diagnostics": segment_diagnostics,
     }
-
 
 def _scene_audit_status_label(scene):
     """Describe the final selected image status, not an obsolete first-attempt result."""
