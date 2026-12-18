@@ -5732,9 +5732,14 @@ def _audio_preflight_failure_reason(audio_verification):
                     detail += ", সেবা " + provider
                 if voice:
                     detail += ", কণ্ঠ " + voice
+                expected_preview = re.sub(
+                    r"\s+", " ", str(item.get("expected_preview") or "")
+                ).strip()
+                if expected_preview:
+                    detail += "; TTS-এ পাঠানো মূল বাক্য: " + expected_preview[:180]
                 preview = re.sub(r"\s+", " ", str(item.get("transcript_preview") or "")).strip()
                 if preview:
-                    detail += "; Whisper শুনেছে: " + preview[:100]
+                    detail += "; Whisper শুনেছে: " + preview[:180]
                 segment_items.append(detail)
             if segment_items:
                 diagnostics.append("বাক্যভিত্তিক অডিও পরীক্ষা: " + "। ".join(segment_items) + "।")
