@@ -5747,7 +5747,7 @@ def _audio_verification_from_transcription(script: str, transcription):
     return result
 
 
-def _transcribe_narration_segments(folder: Path, language_hint=None, max_segments: int = 24):
+def _transcribe_narration_segments(folder: Path, language_hint=None, max_segments: int = 24, max_retry_segments: int = 6):
     """Transcribe generated speech chunks independently and selectively retry weak segments."""
     root = Path(folder)
     parts = sorted(root.glob("speech-*.wav"))
@@ -5769,6 +5769,7 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
         manifest = []
     cursor = 0.0
     total_words = 0
+    retries_used = 0
     for index, part in enumerate(parts):
         manifest_item = (
             manifest[index]
@@ -5801,37 +5802,41 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
             and math.isfinite(float(segment_comparison["similarity"]))
             and float(segment_comparison["similarity"]) < 0.78
         ):
-            retry_status = "attempted"
-            retry_folder = root / "segment-audio-qc-retry-beam8" / f"segment-{index + 1:02d}"
-            try:
-                retry_details = transcribe_uploaded_audio(
-                    part, retry_folder, return_details=True,
-                    language_hint=segment_language, vad_filter=False, beam_size=8,
-                )
-                retry_text = re.sub(r"\s+", " ", str(retry_details.get("text") or "")).strip()
-                retry_comparison = (
-                    _compare_script_transcript(expected_text, retry_text) if retry_text else {}
-                )
-                retry_similarity = retry_comparison.get("similarity")
-                if (
-                    retry_text
-                    and isinstance(retry_similarity, (int, float))
-                    and math.isfinite(float(retry_similarity))
-                    and float(retry_similarity) > float(segment_comparison["similarity"])
-                ):
-                    details = retry_details
-                    text = retry_text
-                    segment_comparison = retry_comparison
-                    retry_status = "selected"
-                else:
-                    retry_status = "not_better"
-            except Exception as retry_error:
-                retry_status = "unavailable"
-                print(
-                    f"NARRATION_SEGMENT_QC retry=unavailable part={index + 1} "
-                    f"error={type(retry_error).__name__}: {str(retry_error)[:100]}",
-                    flush=True,
-                )
+            if retries_used >= max_retry_segments:
+                retry_status = "budget_exhausted"
+            else:
+                retries_used += 1
+                retry_status = "attempted"
+                retry_folder = root / "segment-audio-qc-retry-beam8" / f"segment-{index + 1:02d}"
+                try:
+                    retry_details = transcribe_uploaded_audio(
+                        part, retry_folder, return_details=True,
+                        language_hint=segment_language, vad_filter=False, beam_size=8,
+                    )
+                    retry_text = re.sub(r"\s+", " ", str(retry_details.get("text") or "")).strip()
+                    retry_comparison = (
+                        _compare_script_transcript(expected_text, retry_text) if retry_text else {}
+                    )
+                    retry_similarity = retry_comparison.get("similarity")
+                    if (
+                        retry_text
+                        and isinstance(retry_similarity, (int, float))
+                        and math.isfinite(float(retry_similarity))
+                        and float(retry_similarity) > float(segment_comparison["similarity"])
+                    ):
+                        details = retry_details
+                        text = retry_text
+                        segment_comparison = retry_comparison
+                        retry_status = "selected"
+                    else:
+                        retry_status = "not_better"
+                except Exception as retry_error:
+                    retry_status = "unavailable"
+                    print(
+                        f"NARRATION_SEGMENT_QC retry=unavailable part={index + 1} "
+                        f"error={type(retry_error).__name__}: {str(retry_error)[:100]}",
+                        flush=True,
+                    )
 
         transcripts.append(text)
         for item in details.get("word_timestamps") or []:
