@@ -5692,6 +5692,14 @@ def _audio_preflight_failure_reason(audio_verification):
         segment_diagnostics = audio_verification.get("segment_diagnostics")
         if isinstance(segment_diagnostics, list) and segment_diagnostics:
             segment_items = []
+            retry_counts = {}
+            retry_labels = {
+                "selected": "উন্নত পুনঃপরীক্ষার ফল নেওয়া হয়েছে",
+                "not_better": "পুনঃপরীক্ষায় ভালো ফল না পাওয়ায় প্রথম ফল রাখা হয়েছে",
+                "unavailable": "পুনঃপরীক্ষার সেবা পাওয়া যায়নি",
+                "budget_exhausted": "পুনঃপরীক্ষার সীমা শেষ",
+                "attempted": "পুনঃপরীক্ষা চেষ্টা করা হয়েছে",
+            }
             for item in segment_diagnostics[:24]:
                 if not isinstance(item, dict):
                     continue
@@ -5701,8 +5709,23 @@ def _audio_preflight_failure_reason(audio_verification):
                     detail += f", শব্দ-মিল {float(similarity) * 100:.1f} শতাংশ"
                 missing_part = item.get("missing_tokens")
                 extra_part = item.get("extra_tokens")
-                if isinstance(missing_part, int) and isinstance(extra_part, int):
-                    detail += f", অনুপস্থিত {missing_part}টি ও অতিরিক্ত {extra_part}টি"
+                missing_count = len(missing_part) if isinstance(missing_part, (list, tuple)) else (
+                    missing_part if isinstance(missing_part, int) and not isinstance(missing_part, bool) else None
+                )
+                extra_count = len(extra_part) if isinstance(extra_part, (list, tuple)) else (
+                    extra_part if isinstance(extra_part, int) and not isinstance(extra_part, bool) else None
+                )
+                if missing_count is not None and extra_count is not None:
+                    detail += f", অনুপস্থিত {missing_count}টি ও অতিরিক্ত {extra_count}টি"
+                retry_status = str(item.get("retry_status") or "")
+                if retry_status:
+                    retry_counts[retry_status] = retry_counts.get(retry_status, 0) + 1
+                    retry_label = retry_labels.get(retry_status)
+                    if retry_label:
+                        detail += "; " + retry_label
+                retry_similarity = item.get("retry_similarity")
+                if isinstance(retry_similarity, (int, float)) and math.isfinite(float(retry_similarity)):
+                    detail += f" (পুনঃপরীক্ষার মিল {float(retry_similarity) * 100:.1f} শতাংশ)"
                 provider = str(item.get("provider") or "").strip()
                 voice = str(item.get("voice") or "").strip()
                 if provider and provider != "provider_not_recorded":
@@ -5715,6 +5738,12 @@ def _audio_preflight_failure_reason(audio_verification):
                 segment_items.append(detail)
             if segment_items:
                 diagnostics.append("বাক্যভিত্তিক অডিও পরীক্ষা: " + "। ".join(segment_items) + "।")
+            retry_summary = [
+                f"{retry_labels.get(status, status)}: {count}টি"
+                for status, count in sorted(retry_counts.items())
+            ]
+            if retry_summary:
+                diagnostics.append("বাংলা কণ্ঠের পুনঃপরীক্ষার সারাংশ: " + "। ".join(retry_summary) + "।")
         diagnostic_text = (" " + " ".join(diagnostics)) if diagnostics else ""
         return (
             f"কণ্ঠের সঙ্গে মূল লেখার মিল মাত্র {percent}।{counts} "
