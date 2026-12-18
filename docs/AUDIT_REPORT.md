@@ -7936,6 +7936,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-18T16:33:41.027Z
+- Branch: `main`
+- Push range: `6b2962f1c02622ea8d6d3e880160baa91e7ad9ee` → `859d320e5a996393731c684c8171165df508daaf`
+- Pushed by: rajuhossain1912-art
+- Commit: [859d320e5a99](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/859d320e5a996393731c684c8171165df508daaf) — Expose Bengali Whisper retry outcomes in audio audit reports (#157)
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_audio_preflight.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
