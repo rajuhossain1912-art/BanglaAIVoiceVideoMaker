@@ -44,12 +44,13 @@ class TranscriptionVadPolicyTests(unittest.TestCase):
                 patch.object(video_app.urllib.request, "urlopen", side_effect=fake_urlopen),
             ):
                 result = video_app.transcribe_uploaded_audio(
-                    audio, folder, return_details=True, language_hint="bn", vad_filter=False
+                    audio, folder, return_details=True, language_hint="bn", vad_filter=False, beam_size=8
                 )
 
             self.assertEqual(result["text"], "আমি কখনো হাল ছাড়ব না")
             self.assertIs(captured["vad_filter"], False)
             self.assertEqual(captured["language"], "bn")
+            self.assertEqual(captured["beam_size"], 8)
 
     def test_whisper_response_preserves_detected_language_and_probability(self):
         parsed = video_app._parse_cloudflare_transcription_response({
@@ -155,6 +156,7 @@ class TranscriptionVadPolicyTests(unittest.TestCase):
                 video_app.transcribe_uploaded_audio(audio, folder)
 
             self.assertIs(captured["vad_filter"], True)
+            self.assertEqual(captured["beam_size"], 5)
 
 
 
