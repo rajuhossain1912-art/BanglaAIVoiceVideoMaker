@@ -484,7 +484,7 @@ class AudioPreflightTests(unittest.TestCase):
         self.assertIn("Whisper 5টি শব্দ শনাক্ত করেছে", report)
         self.assertIn("প্রথম বাক্য ঠিকমতো শোনা গেছে", report)
         self.assertIn("মূল 6টি শব্দের বিপরীতে", report)
-        self.assertIn("শব্দ-মিল 83.0 শতাংশ", report)
+        self.assertIn("ক্রম-সাদৃশ্য 83.0 শতাংশ", report)
         self.assertIn("পাঠানো লেখা: মূল প্রথম বাক্য", report)
         self.assertIn("অংশ 2: Whisper 1টি শব্দ শনাক্ত করেছে", report)
 

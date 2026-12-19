@@ -5605,7 +5605,7 @@ def _audio_token_diagnostics_report(audio_verification):
                         )
                         + f"Whisper {int(item.get('words', 0))}টি শব্দ শনাক্ত করেছে"
                         + (
-                            f", শব্দ-মিল {float(item.get('similarity')) * 100:.1f} শতাংশ"
+                            f", ক্রম-সাদৃশ্য {float(item.get('similarity')) * 100:.1f} শতাংশ"
                             if isinstance(item.get("similarity"), (int, float)) else ""
                         )
                         + (
@@ -5706,7 +5706,7 @@ def _audio_preflight_failure_reason(audio_verification):
                 detail = f"অংশ {int(item.get('index', 0))}: Whisper {int(item.get('characters', 0))} অক্ষর শনাক্ত করেছে"
                 similarity = item.get("similarity")
                 if isinstance(similarity, (int, float)) and math.isfinite(float(similarity)):
-                    detail += f", শব্দ-মিল {float(similarity) * 100:.1f} শতাংশ"
+                    detail += f", ক্রম-সাদৃশ্য {float(similarity) * 100:.1f} শতাংশ"
                 missing_part = item.get("missing_tokens")
                 extra_part = item.get("extra_tokens")
                 missing_count = len(missing_part) if isinstance(missing_part, (list, tuple)) else (
@@ -7132,7 +7132,7 @@ def video_quality_report(job_id: str):
     )
     audio_similarity = audio_verification.get("similarity")
     if audio_similarity is not None:
-        report_text += f"অডিও ও মূল লেখার স্বয়ংক্রিয় শব্দ-মিল {round(audio_similarity * 100)} শতাংশ। "
+        report_text += f"অডিও ও মূল লেখার স্বয়ংক্রিয় ক্রম-সাদৃশ্য {round(audio_similarity * 100)} শতাংশ। "
     report_text += f"ভিডিওর দৈর্ঘ্য {round(duration, 1)} সেকেন্ড। "
     report_text += f"ফাইলের আকার {round(size_bytes / (1024 * 1024), 2)} মেগাবাইট। "
     report_text += ("ভিডিও ট্র্যাক আছে। " if video_stream else "ভিডিও ট্র্যাক নেই। ")
