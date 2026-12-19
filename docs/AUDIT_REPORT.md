@@ -8076,6 +8076,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-19T17:04:06.370Z
+- Branch: `main`
+- Push range: `55b8ff54d7552a3a22f6c64fbb525306bdb26830` → `954c42536c6a7d8d0ad9315c2c2d4cfef8bb5443`
+- Pushed by: rajuhossain1912-art
+- Commit: [954c42536c6a](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/954c42536c6a7d8d0ad9315c2c2d4cfef8bb5443) — Clarify that Whisper similarity is not word accuracy (#159)
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_audio_preflight.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
