@@ -172,6 +172,7 @@ class AudioPreflightTests(unittest.TestCase):
                     "extra_tokens": ["ভুল"],
                     "retry_status": "selected",
                     "retry_similarity": 0.9,
+                    "expected_preview": "এটাই TTS-এ পাঠানো মূল বাক্য",
                     "transcript_preview": "সংশোধিত প্রতিলিপি",
                 },
                 {
@@ -187,6 +188,8 @@ class AudioPreflightTests(unittest.TestCase):
         })
 
         self.assertIn("অনুপস্থিত 2টি ও অতিরিক্ত 1টি", reason)
+        self.assertIn("TTS-এ পাঠানো মূল বাক্য: এটাই TTS-এ পাঠানো মূল বাক্য", reason)
+        self.assertIn("Whisper শুনেছে: সংশোধিত প্রতিলিপি", reason)
         self.assertIn("উন্নত পুনঃপরীক্ষার ফল নেওয়া হয়েছে", reason)
         self.assertIn("পুনঃপরীক্ষার মিল 90.0 শতাংশ", reason)
         self.assertIn("পুনঃপরীক্ষায় ভালো ফল না পাওয়ায় প্রথম ফল রাখা হয়েছে", reason)
