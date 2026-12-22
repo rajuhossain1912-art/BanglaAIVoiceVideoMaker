@@ -47,6 +47,84 @@ class SceneImageReviewQuestionTests(unittest.TestCase):
                 )
         self.assertIsNone(reviewed)
 
+
+    def test_image_review_has_a_short_structured_retry_question(self):
+        photo_questions = video_app._scene_image_review_questions(
+            "A student reading a book at a desk",
+            "একজন শিক্ষার্থী বই পড়ছে",
+        )
+        self.assertEqual(len(photo_questions), 2)
+        self.assertNotEqual(photo_questions[0], photo_questions[1])
+        self.assertIn("main subject AND action", photo_questions[1])
+        self.assertIn('"match": true or false', photo_questions[1])
+        self.assertIn("Do not infer anything outside the image", photo_questions[1])
+
+    def test_topic_graphic_retry_ignores_captions_and_requires_visible_symbols(self):
+        questions = video_app._scene_image_review_questions(
+            "A person using a white cane to navigate a public walkway",
+            "একজন ব্যক্তি সাদা ছড়ি ব্যবহার করে চলছেন",
+            image_kind="topic_graphic",
+        )
+        self.assertEqual(len(questions), 2)
+        self.assertIn("visible symbols, objects and actions", questions[1])
+        self.assertIn("Ignore captions", questions[1])
+        self.assertIn("If unclear, set match false", questions[1])
+
+    def test_image_review_retries_after_unparseable_primary_response(self):
+        import json
+        import os
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import MagicMock, patch
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as directory:
+            image_path = Path(directory) / "scene.png"
+            Image.new("RGB", (32, 48), (80, 120, 160)).save(image_path)
+            payloads = [
+                {"result": {"response": "I cannot provide structured output."}},
+                {"result": {"response": json.dumps({
+                    "match": True,
+                    "confidence": 0.95,
+                    "description": "A student reading a book at a desk",
+                    "reason": "The visible student is reading a book at a desk",
+                })}},
+            ]
+            responses = []
+            for payload in payloads:
+                response = MagicMock()
+                response.__enter__.return_value = response
+                response.read.return_value = json.dumps(payload).encode("utf-8")
+                responses.append(response)
+
+            env = {
+                "CLOUDFLARE_ACCOUNT_ID": "test-account",
+                "CLOUDFLARE_AI_API_TOKEN": "test-token",
+            }
+            with patch.dict(os.environ, env, clear=True):
+                with patch.object(video_app, "_IMAGE_REVIEW_QUOTA_EXHAUSTED", False):
+                    with patch.object(video_app, "_IMAGE_REVIEW_RATE_LIMIT_UNTIL", 0.0):
+                        with patch(
+                            "backend.app.urllib.request.urlopen",
+                            side_effect=responses,
+                        ) as mocked_urlopen:
+                            # This test isolates retry behavior. Scene-evidence
+                            # matching is covered by its dedicated unit tests.
+                            with patch.object(
+                                video_app,
+                                "_scene_description_supports_visual_prompt",
+                                return_value=(True, "test_visible_evidence"),
+                            ):
+                                result = video_app._review_generated_image_against_scene(
+                                    image_path,
+                                    "একজন শিক্ষার্থী বই পড়ছে",
+                                    "A student reading a book at a desk",
+                                )
+
+            self.assertEqual(mocked_urlopen.call_count, 2)
+            self.assertIsNotNone(result)
+            self.assertTrue(result["match"])
+
     def test_action_anchor_matching_ignores_substrings_inside_other_words(self):
         accepted, reason = video_app._scene_description_supports_visual_prompt(
             "A student reading a book at a desk in an educational setting for "

@@ -602,7 +602,9 @@ class SceneImageSimilarityTests(unittest.TestCase):
                     image, "একজন কৃষক ধান কাটছেন"
                 )
             self.assertIsNone(review)
-            self.assertEqual(mocked.call_count, 1)
+            # A bare label has no visible-content evidence, so the reviewer
+            # gets one concise retry; a second bare label remains unavailable.
+            self.assertEqual(mocked.call_count, 2)
 
     def test_openverse_timeout_activates_provider_cooldown(self):
         with tempfile.TemporaryDirectory() as temp_dir:
