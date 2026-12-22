@@ -91,6 +91,18 @@ class SceneImageReviewQuestionTests(unittest.TestCase):
         self.assertIn("does not mention agriculture", question)
         self.assertIn("MUST return match false", question)
 
+    def test_rejects_partial_action_evidence_when_one_planned_action_is_missing(self):
+        planned = "A person walking along a village path while carrying a notebook"
+        visible = "A man walking along a village path with no object in his hands"
+        ok, reason = video_app._scene_description_supports_visual_prompt(planned, visible)
+        self.assertFalse(ok)
+        self.assertEqual(reason, "visible_description_does_not_support_planned_action")
+
+    def test_accepts_scene_when_all_planned_actions_are_visible(self):
+        planned = "A person walking along a village path while carrying a notebook"
+        visible = "A man walking along a village path and carrying a notebook"
+        ok, reason = video_app._scene_description_supports_visual_prompt(planned, visible)
+        self.assertTrue(ok)
     def test_accepts_static_sky_scene_when_planned_objects_are_visible(self):
         planned = "A clear blue sky with soft white clouds and sunlight"
         visible = "Soft white clouds against a clear blue sky with sunlight"
