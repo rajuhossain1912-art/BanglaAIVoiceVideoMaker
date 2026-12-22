@@ -4008,7 +4008,7 @@ def _scene_visual_review_texts(narration: str, visual_prompt: Optional[str] = No
 def _scene_image_review_questions(comparison_text: str, narration_text: str, image_kind: str = "photo"):
     """Return a strict primary question and a shorter structured retry."""
     primary = _scene_image_review_question(comparison_text, narration_text, image_kind)
-    scene = re.sub(r"\\s+", " ", str(comparison_text or narration_text or "")).strip()[:220]
+    scene = re.sub(r"\s+", " ", str(comparison_text or narration_text or "")).strip()[:220]
     schema = (
         'Return ONLY JSON: {"match": true or false, "confidence": 0.0, '
         '"description": "what is visibly present", "reason": "why it matches or not"}.'
