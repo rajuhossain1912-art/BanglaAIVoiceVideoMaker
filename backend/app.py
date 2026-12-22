@@ -2259,7 +2259,8 @@ def _review_scene_visual_prompts(scenes, prompts, model_names, planner_model, co
             if _cloudflare_should_stop_fallback(exc):
                 print("LANGUAGE_MODEL review=stopped reason=account_limit_or_timeout", flush=True)
                 break
-    return prompts
+    print("LANGUAGE_MODEL review=unavailable reason=all_review_attempts_failed", flush=True)
+    return None
 
 
 def _extract_whisper_word_timestamps(result, offset_seconds=0.0):
