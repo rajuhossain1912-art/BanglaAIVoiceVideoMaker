@@ -8146,6 +8146,16 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-22T15:41:59.793Z
+- Branch: `main`
+- Push range: `954c42536c6a7d8d0ad9315c2c2d4cfef8bb5443` → `03749b917a52689e53f12f73ff669d27e3640580`
+- Pushed by: rajuhossain1912-art
+- Commit: [03749b917a52](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/03749b917a52689e53f12f73ff669d27e3640580) — Continue subtitle OCR after per-word timeout (#160)
+- Changed files:
+  - `backend/app.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
