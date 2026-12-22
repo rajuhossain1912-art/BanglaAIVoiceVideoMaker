@@ -5278,11 +5278,11 @@ def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path
                                 capture_output=True, text=True, timeout=10,
                             )
                         except subprocess.TimeoutExpired:
-                            return {
-                                "status": "unavailable", "frames_checked": offset + panel_index,
-                                "words_detected": words_detected, "words_missing": None,
-                                "reason": "সাবটাইটেলের একটি অস্পষ্ট শব্দের প্রাসঙ্গিক OCR ১০ সেকেন্ডে সম্পূর্ণ হয়নি; পরীক্ষা নিরাপদে বন্ধ রাখা হয়েছে।",
-                            }
+                            # One slow page-segmentation mode must not abort OCR for
+                            # every remaining subtitle word. Try the next bounded mode;
+                            # if all contextual modes time out, strict isolated OCR
+                            # still gets its own bounded opportunity below.
+                            continue
                         if context_result.returncode != 0:
                             return {
                                 "status": "unavailable", "frames_checked": offset + panel_index,
@@ -5314,11 +5314,9 @@ def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path
                                     capture_output=True, text=True, timeout=8,
                                 )
                             except subprocess.TimeoutExpired:
-                                return {
-                                    "status": "unavailable", "frames_checked": offset + panel_index,
-                                    "words_detected": words_detected, "words_missing": None,
-                                    "reason": "সক্রিয় শব্দের বড় OCR পরীক্ষা ৮ সেকেন্ডে সম্পূর্ণ হয়নি; পরীক্ষা নিরাপদে বন্ধ রাখা হয়েছে।",
-                                }
+                                # Skip this OCR mode and keep the remaining modes
+                                # and later words within the global four-minute budget.
+                                continue
                             if isolated_result.returncode != 0:
                                 return {
                                     "status": "unavailable", "frames_checked": offset + panel_index,
