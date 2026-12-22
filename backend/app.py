@@ -5818,7 +5818,7 @@ def _audio_verification_from_transcription(script: str, transcription):
 
 
 def _transcribe_narration_segments(folder: Path, language_hint=None, max_segments: int = 24, max_retry_segments: int = 6):
-    """Transcribe generated speech chunks independently and selectively retry weak segments."""
+    """Transcribe every generated speech chunk, then retry the weakest Bengali matches first."""
     root = Path(folder)
     parts = sorted(root.glob("speech-*.wav"))
     if not parts or len(parts) > max_segments:
@@ -5828,18 +5828,16 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
         )
         return None
 
-    transcripts = []
-    word_timestamps = []
-    segment_diagnostics = []
     try:
         manifest = json.loads((root / "speech-manifest.json").read_text(encoding="utf-8"))
         if not isinstance(manifest, list):
             manifest = []
     except (OSError, ValueError, TypeError):
         manifest = []
+
+    records = []
     cursor = 0.0
     total_words = 0
-    retries_used = 0
     for index, part in enumerate(parts):
         manifest_item = (
             manifest[index]
@@ -5860,92 +5858,126 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
             raise RuntimeError(f"বাক্যভিত্তিক অডিও {index + 1} থেকে কোনো প্রতিলিপি পাওয়া যায়নি।")
 
         expected_text = str(manifest_item.get("text") or "").strip()
-        segment_comparison = (
-            _compare_script_transcript(expected_text, text) if expected_text else {}
-        )
-        retry_status = "not_needed"
-        retry_similarity = None
-        if (
-            segment_language == "bn"
-            and expected_text
-            and isinstance(segment_comparison.get("similarity"), (int, float))
-            and math.isfinite(float(segment_comparison["similarity"]))
-            and float(segment_comparison["similarity"]) < 0.78
-        ):
-            if retries_used >= max_retry_segments:
-                retry_status = "budget_exhausted"
-            else:
-                retries_used += 1
-                retry_status = "attempted"
-                retry_folder = root / "segment-audio-qc-retry-beam8" / f"segment-{index + 1:02d}"
-                try:
-                    retry_details = transcribe_uploaded_audio(
-                        part, retry_folder, return_details=True,
-                        language_hint=segment_language, vad_filter=False, beam_size=8,
-                    )
-                    retry_text = re.sub(r"\s+", " ", str(retry_details.get("text") or "")).strip()
-                    retry_comparison = (
-                        _compare_script_transcript(expected_text, retry_text) if retry_text else {}
-                    )
-                    retry_similarity = retry_comparison.get("similarity")
-                    if (
-                        retry_text
-                        and isinstance(retry_similarity, (int, float))
-                        and math.isfinite(float(retry_similarity))
-                        and float(retry_similarity) > float(segment_comparison["similarity"])
-                    ):
-                        details = retry_details
-                        text = retry_text
-                        segment_comparison = retry_comparison
-                        retry_status = "selected"
-                    else:
-                        retry_status = "not_better"
-                except Exception as retry_error:
-                    retry_status = "unavailable"
-                    print(
-                        f"NARRATION_SEGMENT_QC retry=unavailable part={index + 1} "
-                        f"error={type(retry_error).__name__}: {str(retry_error)[:100]}",
-                        flush=True,
-                    )
+        comparison = _compare_script_transcript(expected_text, text) if expected_text else {}
+        records.append({
+            "index": index + 1,
+            "part": part,
+            "manifest": manifest_item,
+            "language": segment_language,
+            "expected_text": expected_text,
+            "details": details,
+            "text": text,
+            "comparison": comparison,
+            "duration": segment_duration,
+            "offset": cursor,
+            "retry_status": "not_needed",
+            "retry_similarity": None,
+        })
+        cursor += segment_duration
 
-        transcripts.append(text)
-        for item in details.get("word_timestamps") or []:
+    # Do not spend the bounded retry allowance on whichever chunks happen to
+    # appear first. Rank all first-pass Bengali results, then retry the weakest.
+    retry_candidates = [
+        record for record in records
+        if record["language"] == "bn"
+        and record["expected_text"]
+        and isinstance(record["comparison"].get("similarity"), (int, float))
+        and math.isfinite(float(record["comparison"]["similarity"]))
+        and float(record["comparison"]["similarity"]) < 0.78
+    ]
+    retry_candidates.sort(key=lambda record: (
+        float(record["comparison"]["similarity"]),
+        record["index"],
+    ))
+    retry_indexes = {record["index"] for record in retry_candidates[:max(0, int(max_retry_segments))]}
+
+    for record in retry_candidates:
+        if record["index"] not in retry_indexes:
+            record["retry_status"] = "budget_exhausted"
+            continue
+        retry_folder = root / "segment-audio-qc-retry-beam8" / f"segment-{record['index']:02d}"
+        try:
+            retry_details = transcribe_uploaded_audio(
+                record["part"], retry_folder, return_details=True,
+                language_hint=record["language"], vad_filter=False, beam_size=8,
+            )
+            retry_text = re.sub(r"\s+", " ", str(retry_details.get("text") or "")).strip()
+            retry_comparison = (
+                _compare_script_transcript(record["expected_text"], retry_text)
+                if retry_text else {}
+            )
+            retry_similarity = retry_comparison.get("similarity")
+            record["retry_similarity"] = retry_similarity
+            if (
+                retry_text
+                and isinstance(retry_similarity, (int, float))
+                and math.isfinite(float(retry_similarity))
+                and float(retry_similarity) > float(record["comparison"]["similarity"])
+            ):
+                record["details"] = retry_details
+                record["text"] = retry_text
+                record["comparison"] = retry_comparison
+                record["retry_status"] = "selected"
+            else:
+                record["retry_status"] = "not_better"
+        except Exception as retry_error:
+            record["retry_status"] = "unavailable"
+            print(
+                f"NARRATION_SEGMENT_QC retry=unavailable part={record['index']} "
+                f"error={type(retry_error).__name__}: {str(retry_error)[:100]}",
+                flush=True,
+            )
+
+    transcripts = []
+    word_timestamps = []
+    segment_diagnostics = []
+    for record in records:
+        transcripts.append(record["text"])
+        for item in record["details"].get("word_timestamps") or []:
             if not isinstance(item, dict):
                 continue
             shifted = dict(item)
             try:
-                shifted["start"] = round(float(item["start"]) + cursor, 4)
-                shifted["end"] = round(float(item["end"]) + cursor, 4)
+                shifted["start"] = round(float(item["start"]) + record["offset"], 4)
+                shifted["end"] = round(float(item["end"]) + record["offset"], 4)
             except (KeyError, TypeError, ValueError):
                 continue
             word_timestamps.append(shifted)
-        metadata = details.get("transcription_info")
+        comparison = record["comparison"]
+        expected_text = record["expected_text"]
+        metadata = record["details"].get("transcription_info")
         if isinstance(metadata, list) and metadata and isinstance(metadata[0], dict):
             total_words += int(metadata[0].get("word_count") or 0)
         segment_diagnostics.append({
-            "index": index + 1,
-            "language": str(manifest_item.get("language") or ""),
-            "voice": str(manifest_item.get("voice") or ""),
-            "provider": str(manifest_item.get("provider") or "provider_not_recorded"),
-            "expected_words": manifest_item.get("expected_words"),
+            "index": record["index"],
+            "language": str(record["manifest"].get("language") or ""),
+            "voice": str(record["manifest"].get("voice") or ""),
+            "provider": str(record["manifest"].get("provider") or "provider_not_recorded"),
+            "expected_words": record["manifest"].get("expected_words"),
             "expected_preview": expected_text[:240],
-            "similarity": segment_comparison.get("similarity"),
-            "character_similarity": segment_comparison.get("character_similarity"),
-            "missing_tokens": segment_comparison.get("missing_tokens"),
-            "extra_tokens": segment_comparison.get("extra_tokens"),
-            "retry_status": retry_status,
-            "retry_similarity": retry_similarity,
-            "characters": len(text),
-            "words": len(re.findall(r"\S+", text)),
-            "duration": round(segment_duration, 2),
-            "transcript_preview": text[:240],
+            "similarity": comparison.get("similarity"),
+            "character_similarity": comparison.get("character_similarity"),
+            "missing_tokens": comparison.get("missing_tokens"),
+            "extra_tokens": comparison.get("extra_tokens"),
+            "retry_status": record["retry_status"],
+            "retry_similarity": record["retry_similarity"],
+            "characters": len(record["text"]),
+            "words": len(re.findall(r"\S+", record["text"])),
+            "duration": round(record["duration"], 2),
+            "transcript_preview": record["text"][:240],
         })
+        similarity = comparison.get("similarity")
+        similarity_label = (
+            f"{float(similarity):.4f}"
+            if isinstance(similarity, (int, float)) and math.isfinite(float(similarity))
+            else "unavailable"
+        )
         print(
-            f"NARRATION_SEGMENT_QC part={index + 1}/{len(parts)} "
-            f"transcript_chars={len(text)} retry={retry_status} duration={segment_duration:.2f}s",
+            f"NARRATION_SEGMENT_QC part={record['index']}/{len(parts)} "
+            f"similarity={similarity_label} retry={record['retry_status']} "
+            f"retry_similarity={record['retry_similarity']} duration={record['duration']:.2f}s",
             flush=True,
         )
-        cursor += segment_duration
 
     return {
         "text": " ".join(transcripts),
