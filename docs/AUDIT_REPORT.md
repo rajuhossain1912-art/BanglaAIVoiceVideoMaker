@@ -8355,6 +8355,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-22T16:34:27.006Z
+- Branch: `main`
+- Push range: `40826661bdf4954d20d866cedc8ebb37d43d9c08` → `fe4b70c2bcc889c3bdf6a5de933a504845ebb08f`
+- Pushed by: rajuhossain1912-art
+- Commit: [fe4b70c2bcc8](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/fe4b70c2bcc889c3bdf6a5de933a504845ebb08f) — Preserve the user's selected narration voice (#163)
+- Changed files:
+  - `backend/test_selected_voice.py`
+  - `backend/test_voice_intelligence.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
