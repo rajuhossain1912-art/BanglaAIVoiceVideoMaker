@@ -47,6 +47,29 @@ class SceneImageReviewQuestionTests(unittest.TestCase):
                 )
         self.assertIsNone(reviewed)
 
+
+    def test_image_review_has_a_short_structured_retry_question(self):
+        photo_questions = video_app._scene_image_review_questions(
+            "A student reading a book at a desk",
+            "একজন শিক্ষার্থী বই পড়ছে",
+        )
+        self.assertEqual(len(photo_questions), 2)
+        self.assertNotEqual(photo_questions[0], photo_questions[1])
+        self.assertIn("main subject AND action", photo_questions[1])
+        self.assertIn('"match": true or false', photo_questions[1])
+        self.assertIn("Do not infer anything outside the image", photo_questions[1])
+
+    def test_topic_graphic_retry_ignores_captions_and_requires_visible_symbols(self):
+        questions = video_app._scene_image_review_questions(
+            "A person using a white cane to navigate a public walkway",
+            "একজন ব্যক্তি সাদা ছড়ি ব্যবহার করে চলছেন",
+            image_kind="topic_graphic",
+        )
+        self.assertEqual(len(questions), 2)
+        self.assertIn("visible symbols, objects and actions", questions[1])
+        self.assertIn("Ignore captions", questions[1])
+        self.assertIn("If unclear, set match false", questions[1])
+
     def test_action_anchor_matching_ignores_substrings_inside_other_words(self):
         accepted, reason = video_app._scene_description_supports_visual_prompt(
             "A student reading a book at a desk in an educational setting for "
