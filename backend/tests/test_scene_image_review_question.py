@@ -108,11 +108,18 @@ class SceneImageReviewQuestionTests(unittest.TestCase):
                             "backend.app.urllib.request.urlopen",
                             side_effect=responses,
                         ) as mocked_urlopen:
-                            result = video_app._review_generated_image_against_scene(
-                                image_path,
-                                "একজন শিক্ষার্থী বই পড়ছে",
-                                "A student reading a book at a desk",
-                            )
+                            # This test isolates retry behavior. Scene-evidence
+                            # matching is covered by its dedicated unit tests.
+                            with patch.object(
+                                video_app,
+                                "_scene_description_supports_visual_prompt",
+                                return_value=(True, "test_visible_evidence"),
+                            ):
+                                result = video_app._review_generated_image_against_scene(
+                                    image_path,
+                                    "একজন শিক্ষার্থী বই পড়ছে",
+                                    "A student reading a book at a desk",
+                                )
 
             self.assertEqual(mocked_urlopen.call_count, 2)
             self.assertIsNotNone(result)
