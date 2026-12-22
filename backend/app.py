@@ -2194,10 +2194,12 @@ def _review_scene_visual_prompts(scenes, prompts, model_names, planner_model, co
     account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
     api_token = os.getenv("CLOUDFLARE_AI_API_TOKEN", os.getenv("CLOUDFLARE_API_TOKEN", "")).strip()
     if not account_id or not api_token or not prompts:
-        return prompts
+        print("LANGUAGE_MODEL review=unavailable reason=missing_credentials_or_prompts", flush=True)
+        return None
     reviewer_models = [name for name in model_names if name != planner_model]
     if not reviewer_models:
-        return prompts
+        print("LANGUAGE_MODEL review=unavailable reason=no_independent_reviewer", flush=True)
+        return None
     review_items = _storyboard_review_payload(scenes, prompts, context_scenes, context_offset)
     review_prompt = (
         "You are an independent quality reviewer for a Bangladeshi educational video storyboard. "
@@ -2784,11 +2786,19 @@ def _plan_scene_visual_prompts(scenes, context_scenes=None, context_offset=0, br
                 raw = result.get("response") or result.get("choices", [{}])[0].get("message", {}).get("content", "")
                 prompts = _parse_scene_visual_prompts(raw, len(scenes), context_offset)
                 if prompts:
-                    # Cross-check with a different model before accepting the storyboard.
-                    prompts = _review_scene_visual_prompts(scenes, prompts, model_names, model, full_context, context_offset)
-                    LANGUAGE_MODEL_VISUAL_CACHE[cache_key] = prompts
+                    # A planner response is not accepted until an independent model reviews it.
+                    reviewed_prompts = _review_scene_visual_prompts(
+                        scenes, prompts, model_names, model, full_context, context_offset
+                    )
+                    if not reviewed_prompts:
+                        print(
+                            "LANGUAGE_MODEL fallback=local reason=independent_visual_review_unavailable",
+                            flush=True,
+                        )
+                        return None
+                    LANGUAGE_MODEL_VISUAL_CACHE[cache_key] = reviewed_prompts
                     print("LANGUAGE_MODEL selected=Cloudflare-Workers-AI model=" + model, flush=True)
-                    return prompts
+                    return reviewed_prompts
                 print("LANGUAGE_MODEL fallback=next_model provider=cloudflare model=" + model + " reason=invalid_model_response", flush=True)
             except Exception as exc:
                 print(f"LANGUAGE_MODEL fallback=next_model provider=cloudflare model={model} error={type(exc).__name__}: {str(exc)[:120]}", flush=True)
