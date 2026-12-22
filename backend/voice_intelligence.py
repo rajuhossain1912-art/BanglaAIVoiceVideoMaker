@@ -6,9 +6,12 @@ claim studio emotion controls when a provider does not expose them.
 """
 import re
 
+# Bengali narration defaults to Bangladesh-local neural voices. Indian Bengali
+# voices can produce a noticeably different accent and should not be silently
+# selected for a Bangladesh-focused app.
 _BN_VOICES = {
-    "male": ["bn-BD-PradeepNeural", "bn-IN-BashkarNeural"],
-    "female": ["bn-BD-NabanitaNeural", "bn-IN-TanishaaNeural"],
+    "male": ["bn-BD-PradeepNeural"],
+    "female": ["bn-BD-NabanitaNeural"],
 }
 _EN_VOICES = {
     "male": ["en-US-GuyNeural"],
