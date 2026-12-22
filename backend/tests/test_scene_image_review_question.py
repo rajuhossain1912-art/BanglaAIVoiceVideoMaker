@@ -4,6 +4,49 @@ from backend import app as video_app
 
 
 class SceneImageReviewQuestionTests(unittest.TestCase):
+
+    def test_visual_prompt_review_fails_closed_without_credentials(self):
+        import os
+        from unittest.mock import patch
+
+        prompts = ["A student reading a book at a desk"]
+        with patch.dict(os.environ, {}, clear=True):
+            reviewed = video_app._review_scene_visual_prompts(
+                ["একজন শিক্ষার্থী বই পড়ছে"], prompts,
+                ["planner", "reviewer"], "planner"
+            )
+        self.assertIsNone(reviewed)
+
+    def test_visual_prompt_review_fails_closed_without_independent_model(self):
+        import os
+        from unittest.mock import patch
+
+        prompts = ["A student reading a book at a desk"]
+        env = {"CLOUDFLARE_ACCOUNT_ID": "test", "CLOUDFLARE_AI_API_TOKEN": "test"}
+        with patch.dict(os.environ, env, clear=True):
+            reviewed = video_app._review_scene_visual_prompts(
+                ["একজন শিক্ষার্থী বই পড়ছে"], prompts, ["planner"], "planner"
+            )
+        self.assertIsNone(reviewed)
+
+    def test_visual_prompt_review_fails_closed_when_reviewer_quota_is_unavailable(self):
+        import os
+        import urllib.error
+        from unittest.mock import patch
+
+        prompts = ["A student reading a book at a desk"]
+        env = {"CLOUDFLARE_ACCOUNT_ID": "test", "CLOUDFLARE_AI_API_TOKEN": "test"}
+        quota_error = urllib.error.HTTPError(
+            "https://example.invalid", 429, "quota exhausted", {}, None
+        )
+        with patch.dict(os.environ, env, clear=True):
+            with patch("backend.app.urllib.request.urlopen", side_effect=quota_error):
+                reviewed = video_app._review_scene_visual_prompts(
+                    ["একজন শিক্ষার্থী বই পড়ছে"], prompts,
+                    ["planner", "reviewer"], "planner"
+                )
+        self.assertIsNone(reviewed)
+
     def test_action_anchor_matching_ignores_substrings_inside_other_words(self):
         accepted, reason = video_app._scene_description_supports_visual_prompt(
             "A student reading a book at a desk in an educational setting for "
