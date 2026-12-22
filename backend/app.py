@@ -4005,6 +4005,30 @@ def _scene_visual_review_texts(narration: str, visual_prompt: Optional[str] = No
     return evidence_text, evidence_text[:220]
 
 
+def _scene_image_review_questions(comparison_text: str, narration_text: str, image_kind: str = "photo"):
+    """Return a strict primary question and a shorter structured retry."""
+    primary = _scene_image_review_question(comparison_text, narration_text, image_kind)
+    scene = re.sub(r"\\s+", " ", str(comparison_text or narration_text or "")).strip()[:220]
+    schema = (
+        'Return ONLY JSON: {"match": true or false, "confidence": 0.0, '
+        '"description": "what is visibly present", "reason": "why it matches or not"}.'
+    )
+    if image_kind == "topic_graphic":
+        fallback = (
+            "Look only at the visible symbols, objects and actions in this local illustration. "
+            "Does it clearly depict this exact scene: " + scene + "? "
+            "Ignore captions, written words and decorative background. If unclear, set match false. "
+            + schema
+        )
+    else:
+        fallback = (
+            "Look only at the visible image. Does its main subject AND action directly match this exact scene: "
+            + scene + "? Do not infer anything outside the image. If either subject or action is unclear, "
+            "set match false. " + schema
+        )
+    return [primary, fallback]
+
+
 def _is_cloudflare_daily_ai_quota_exhausted(response_body: str):
     """Return true only for explicit daily-allocation exhaustion, not every HTTP 429."""
     body = str(response_body or "").lower()
@@ -4068,7 +4092,7 @@ def _review_generated_image_against_scene(image_path: Path, narration: str, visu
         # Ask for the visible content description as well as the decision. The
         # rejected description is fed into the next image-generation attempt;
         # a bare MATCH/MISMATCH answer leaves that recovery prompt uninformed.
-        questions = [_scene_image_review_question(comparison_text, narration_text, image_kind)]
+        questions = _scene_image_review_questions(comparison_text, narration_text, image_kind)
         model_path = urllib.parse.quote(model, safe="@/-")
         raw = ""
         review = None
