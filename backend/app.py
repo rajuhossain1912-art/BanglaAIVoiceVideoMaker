@@ -5853,7 +5853,7 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
             part, segment_folder, return_details=True,
             language_hint=segment_language, vad_filter=False,
         )
-        text = re.sub(r"\\s+", " ", str(details.get("text") or "")).strip()
+        text = re.sub(r"\s+", " ", str(details.get("text") or "")).strip()
         if not text:
             raise RuntimeError(f"বাক্যভিত্তিক অডিও {index + 1} থেকে কোনো প্রতিলিপি পাওয়া যায়নি।")
 
@@ -5904,7 +5904,7 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
                 record["part"], retry_folder, return_details=True,
                 language_hint=record["language"], vad_filter=False, beam_size=8,
             )
-            retry_text = re.sub(r"\\s+", " ", str(retry_details.get("text") or "")).strip()
+            retry_text = re.sub(r"\s+", " ", str(retry_details.get("text") or "")).strip()
             retry_comparison = (
                 _compare_script_transcript(record["expected_text"], retry_text)
                 if retry_text else {}
@@ -5962,7 +5962,7 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
             "retry_status": record["retry_status"],
             "retry_similarity": record["retry_similarity"],
             "characters": len(record["text"]),
-            "words": len(re.findall(r"\\S+", record["text"])),
+            "words": len(re.findall(r"\S+", record["text"])),
             "duration": round(record["duration"], 2),
             "transcript_preview": record["text"][:240],
         })
