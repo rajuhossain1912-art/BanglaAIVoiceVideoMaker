@@ -8496,6 +8496,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-22T17:05:50.066Z
+- Branch: `main`
+- Push range: `75d7020ba1850a48e439e35830e8cf7044099515` → `7a70ce1fe835ef7cdbccdfbd0e2557400ae8600e`
+- Pushed by: rajuhossain1912-art
+- Commit: [7a70ce1fe835](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/7a70ce1fe835ef7cdbccdfbd0e2557400ae8600e) — Prioritize weakest Bengali narration segments for ASR retries (#165)
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_audio_preflight.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
