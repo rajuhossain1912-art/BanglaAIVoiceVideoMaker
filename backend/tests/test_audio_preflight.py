@@ -561,6 +561,70 @@ class AudioPreflightTests(unittest.TestCase):
         self.assertEqual(result["segment_diagnostics"][0]["similarity"], 1.0)
         self.assertEqual(result["segment_diagnostics"][-1]["expected_preview"], "বাংলা বাক্য 10")
 
+    def test_bengali_retries_prioritize_lowest_similarity_across_all_segments(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            manifest = []
+            responses = []
+            for index in range(8):
+                text = f"প্রত্যাশিত বাক্য {index + 1}"
+                (root / f"speech-{index:04d}.wav").write_bytes(b"audio")
+                manifest.append({"language": "bn", "text": text, "expected_words": 3})
+                responses.append({
+                    "text": f"baseline-{index + 1}",
+                    "word_timestamps": [],
+                    "transcription_info": [],
+                })
+            (root / "speech-manifest.json").write_text(
+                json.dumps(manifest, ensure_ascii=False), encoding="utf-8"
+            )
+
+            similarities = {
+                f"baseline-{index}": (index / 100) for index in range(1, 9)
+            }
+            similarities.update({
+                f"retry-{index}": (index / 100) + 0.005 for index in range(1, 9)
+            })
+            retry_responses = [
+                {"text": f"retry-{index}", "word_timestamps": [], "transcription_info": []}
+                for index in range(1, 7)
+            ]
+
+            def compare(expected, observed):
+                score = similarities[observed]
+                return {
+                    "similarity": score,
+                    "character_similarity": score,
+                    "missing_tokens": [],
+                    "extra_tokens": [],
+                }
+
+            with patch.object(video_app, "duration_of", return_value=1.0):
+                with patch.object(
+                    video_app, "transcribe_uploaded_audio",
+                    side_effect=responses + retry_responses,
+                ) as transcribe:
+                    with patch.object(video_app, "_compare_script_transcript", side_effect=compare):
+                        result = video_app._transcribe_narration_segments(
+                            root, language_hint="bn", max_retry_segments=6
+                        )
+
+        retry_calls = transcribe.call_args_list[8:]
+        self.assertEqual(
+            [call.args[0].name for call in retry_calls],
+            [f"speech-{index:04d}.wav" for index in range(6)],
+        )
+        self.assertEqual(
+            [item["retry_status"] for item in result["segment_diagnostics"]],
+            ["selected"] * 6 + ["budget_exhausted"] * 2,
+        )
+        self.assertEqual(result["segment_diagnostics"][0]["retry_similarity"], 0.015)
+
     def test_segment_transcription_skips_more_than_twenty_four_parts(self):
         import tempfile
         from pathlib import Path
