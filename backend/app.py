@@ -5859,9 +5859,6 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
 
         expected_text = str(manifest_item.get("text") or "").strip()
         comparison = _compare_script_transcript(expected_text, text) if expected_text else {}
-        metadata = details.get("transcription_info")
-        if isinstance(metadata, list) and metadata and isinstance(metadata[0], dict):
-            total_words += int(metadata[0].get("word_count") or 0)
         records.append({
             "index": index + 1,
             "part": part,
@@ -5948,6 +5945,9 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
             word_timestamps.append(shifted)
         comparison = record["comparison"]
         expected_text = record["expected_text"]
+        metadata = record["details"].get("transcription_info")
+        if isinstance(metadata, list) and metadata and isinstance(metadata[0], dict):
+            total_words += int(metadata[0].get("word_count") or 0)
         segment_diagnostics.append({
             "index": record["index"],
             "language": str(record["manifest"].get("language") or ""),
