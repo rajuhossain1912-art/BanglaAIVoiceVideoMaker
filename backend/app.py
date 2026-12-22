@@ -3958,7 +3958,10 @@ def _scene_description_supports_visual_prompt(visual_prompt: str, description: s
             return False, "visible_description_missing_planned_subject_or_object"
         return True, "planned_static_subject_has_visible_object_support"
 
-    if not planned_actions.intersection(visible_actions):
+    # A partial action match is not enough: a caption that mentions walking
+    # must not validate a plan that also requires carrying, writing, or another
+    # concrete action. Every planned action must have direct visible evidence.
+    if not planned_actions.issubset(visible_actions):
         return False, "visible_description_does_not_support_planned_action"
 
     # Shared action is insufficient when the scene's named objects differ.
