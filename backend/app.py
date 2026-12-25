@@ -355,6 +355,7 @@ def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 7
                             voice,
                             rate=style.get("rate", "+0%"),
                             pitch=style.get("pitch", "+0Hz"),
+                            boundary="WordBoundary",
                         )
                         stream_stats = {"audio_bytes": 0, "word_boundaries": 0, "last_word_end_ms": 0}
                         stream_method = getattr(communicate, "stream", None)
