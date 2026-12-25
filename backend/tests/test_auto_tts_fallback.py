@@ -104,7 +104,7 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
 
             self.assertTrue(output.exists())
             self.assertEqual(selected[0][0:2], ("সংবাদ প্রতিবেদন", "bn-BD-PradeepNeural"))
-            self.assertEqual(selected[0][2], {"rate": "-3%", "pitch": "-1Hz"})
+            self.assertEqual(selected[0][2], {"rate": "-3%", "pitch": "-1Hz", "boundary": "WordBoundary"})
 
     def test_edge_failure_uses_google_fallback(self):
         with tempfile.TemporaryDirectory() as temp_dir:
