@@ -8566,6 +8566,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-25T18:35:26.856Z
+- Branch: `main`
+- Push range: `7a70ce1fe835ef7cdbccdfbd0e2557400ae8600e` → `776c81257f13cd66026bc95907bdf78ed9078722`
+- Pushed by: rajuhossain1912-art
+- Commit: [776c81257f13](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/776c81257f13cd66026bc95907bdf78ed9078722) — Request word-level metadata from Edge TTS (#166)
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_auto_tts_fallback.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
