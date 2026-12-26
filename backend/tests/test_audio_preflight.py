@@ -432,8 +432,9 @@ class AudioPreflightTests(unittest.TestCase):
         self.assertEqual(result["transcription_info"]["duration"], 5.0)
         self.assertEqual([item["characters"] for item in result["segment_diagnostics"]], [11, 14])
         self.assertEqual([item["words"] for item in result["segment_diagnostics"]], [2, 2])
-        self.assertEqual(result["segment_diagnostics"][0]["transcript_preview"], "প্রথম বাক্য")
-        self.assertEqual(result["segment_diagnostics"][0]["expected_preview"], "প্রথম বাক্য")
+        self.assertEqual(result["segment_diagnostics"][0]["expected_characters"], len("প্রথম বাক্য"))
+        self.assertNotIn("transcript_preview", result["segment_diagnostics"][0])
+        self.assertNotIn("expected_preview", result["segment_diagnostics"][0])
         self.assertEqual(result["segment_diagnostics"][0]["similarity"], 1.0)
         self.assertEqual(result["segment_diagnostics"][0]["missing_tokens"], 0)
         self.assertEqual(result["segment_diagnostics"][0]["extra_tokens"], 0)
@@ -559,7 +560,9 @@ class AudioPreflightTests(unittest.TestCase):
         self.assertEqual(len(result["segment_diagnostics"]), 10)
         self.assertEqual(transcribe.call_count, 10)
         self.assertEqual(result["segment_diagnostics"][0]["similarity"], 1.0)
-        self.assertEqual(result["segment_diagnostics"][-1]["expected_preview"], "বাংলা বাক্য 10")
+        self.assertEqual(result["segment_diagnostics"][-1]["expected_characters"], len("বাংলা বাক্য 10"))
+        self.assertNotIn("expected_preview", result["segment_diagnostics"][-1])
+        self.assertNotIn("transcript_preview", result["segment_diagnostics"][-1])
 
     def test_bengali_retries_prioritize_lowest_similarity_across_all_segments(self):
         import json
