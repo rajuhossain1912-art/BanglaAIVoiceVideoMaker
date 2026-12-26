@@ -5247,6 +5247,22 @@ def _subtitle_ocr_budget_exceeded(started_at: float, budget_seconds: float = 240
     return time.monotonic() - started_at >= max(1.0, float(budget_seconds))
 
 
+def _build_subtitle_ocr_batch_sheet(word_crops, scale: int = 2):
+    """Upscale each active-word crop before batched OCR without changing match criteria."""
+    scale = max(1, int(scale))
+    panel_width, panel_height, panel_gap = 300 * scale, 120 * scale, 12 * scale
+    panel_step = panel_height + panel_gap
+    sheet = Image.new("L", (panel_width, panel_step * len(word_crops)), 255)
+    for panel_index, word_crop in enumerate(word_crops):
+        if word_crop is None:
+            continue
+        enlarged = word_crop.resize(
+            (panel_width, panel_height), Image.Resampling.LANCZOS
+        )
+        sheet.paste(enlarged, (0, panel_index * panel_step))
+    return sheet, panel_height, panel_step
+
+
 def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path, batch_size: int = 8, job_id: Optional[str] = None):
     """OCR every active caption word with bounded retries and visible progress."""
     ocr_call_counts = {"batch": 0, "context": 0, "isolated": 0}
@@ -5311,8 +5327,6 @@ def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path
 
         ocr_folder = Path(folder) / "subtitle-ocr"
         ocr_folder.mkdir(parents=True, exist_ok=True)
-        panel_width, panel_height, panel_gap = 300, 120, 12
-        panel_step = panel_height + panel_gap
         words_detected = 0
         missing_indices = []
         started_at = time.monotonic()
@@ -5331,16 +5345,16 @@ def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path
                         JOBS[job_id]["progress"] = progress
                         JOBS[job_id]["message"] = f"সাবটাইটেল OCR পরীক্ষা হচ্ছে: {offset}/{len(frame_paths)}টি শব্দ"
             batch = frame_paths[offset:offset + safe_batch_size]
-            sheet = Image.new("L", (panel_width, panel_step * len(batch)), 255)
             highlight_bounds = []
             highlighted_word_crops = []
-            for panel_index, image_path in enumerate(batch):
+            for image_path in batch:
                 with Image.open(image_path) as image:
                     word_crop, bounds = _extract_highlighted_word_crop(image)
                 highlight_bounds.append(bounds)
                 highlighted_word_crops.append(word_crop)
-                if word_crop is not None:
-                    sheet.paste(word_crop, (0, panel_index * panel_step))
+            sheet, panel_height, panel_step = _build_subtitle_ocr_batch_sheet(
+                highlighted_word_crops
+            )
             sheet_path = ocr_folder / f"batch-{offset:06d}.png"
             sheet.save(sheet_path, optimize=True)
             try:
