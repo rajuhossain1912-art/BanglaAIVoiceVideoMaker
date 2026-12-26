@@ -944,7 +944,7 @@ class SubtitleOCRVerificationTests(unittest.TestCase):
             tsv = (
                 "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
                 "5\t1\t1\t1\t1\t1\t150\t50\t100\t50\t95\tবাংলা\n"
-                "5\t1\t1\t1\t1\t2\t150\t182\t100\t50\t92\ttest\n"
+                "5\t1\t1\t1\t1\t2\t150\t314\t100\t50\t92\ttest\n"
             )
             fake = SimpleNamespace(returncode=0, stdout="List of available languages (2):\nben\neng\n", stderr="")
             ocr = SimpleNamespace(returncode=0, stdout=tsv, stderr="")
