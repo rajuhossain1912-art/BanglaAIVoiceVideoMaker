@@ -634,17 +634,21 @@ class SceneImageSimilarityTests(unittest.TestCase):
 
 
 
-    def test_cloudflare_fallback_stops_for_account_limits_and_timeouts(self):
+    def test_cloudflare_fallback_stops_for_account_limits_but_not_model_timeouts(self):
+        import urllib.error
+
         self.assertTrue(video_app._cloudflare_should_stop_fallback(
-            __import__("urllib.error", fromlist=["HTTPError"]).HTTPError(
-                "https://example.com", 429, "rate limited", {}, None
-            )
+            urllib.error.HTTPError("https://example.com", 429, "rate limited", {}, None)
         ))
-        self.assertTrue(video_app._cloudflare_should_stop_fallback(TimeoutError("timed out")))
+        self.assertTrue(video_app._cloudflare_should_stop_fallback(
+            urllib.error.HTTPError("https://example.com", 403, "forbidden", {}, None)
+        ))
+        self.assertFalse(video_app._cloudflare_should_stop_fallback(TimeoutError("timed out")))
         self.assertFalse(video_app._cloudflare_should_stop_fallback(
-            __import__("urllib.error", fromlist=["HTTPError"]).HTTPError(
-                "https://example.com", 500, "server error", {}, None
-            )
+            urllib.error.URLError(TimeoutError("timed out"))
+        ))
+        self.assertFalse(video_app._cloudflare_should_stop_fallback(
+            urllib.error.HTTPError("https://example.com", 500, "server error", {}, None)
         ))
 
     def test_video_brain_parser_validates_language_and_research_queries(self):
