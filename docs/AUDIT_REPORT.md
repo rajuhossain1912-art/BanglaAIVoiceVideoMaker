@@ -8917,6 +8917,17 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-26T18:24:58.398Z
+- Branch: `main`
+- Push range: `052c2f07a3ae59543ae77f66a0edb8a03bc74125` → `c6ca52e22c570d6880c2e37d50a01f6b64a18f25`
+- Pushed by: rajuhossain1912-art
+- Commit: [c6ca52e22c57](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/c6ca52e22c570d6880c2e37d50a01f6b64a18f25) — Continue video brief model fallback after timeouts (#171)
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_video_brain_model_fallback.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
