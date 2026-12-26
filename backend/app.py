@@ -2650,14 +2650,13 @@ def _fetch_public_research_context(queries, language="unknown"):
 
 
 def _cloudflare_should_stop_fallback(exc):
-    """Stop trying alternate models when the account is unauthorized, rate-limited, or timed out."""
+    """Stop model fallback only for account-wide authorization or quota failures.
+
+    A single model timeout is transient and should not prevent trying the next
+    configured free model on the same account.
+    """
     if isinstance(exc, urllib.error.HTTPError):
         return exc.code in (401, 403, 429)
-    if isinstance(exc, TimeoutError):
-        return True
-    if isinstance(exc, urllib.error.URLError):
-        reason = getattr(exc, "reason", exc)
-        return isinstance(reason, TimeoutError) or "timed out" in str(reason).lower()
     return False
 
 
