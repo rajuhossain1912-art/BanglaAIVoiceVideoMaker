@@ -2683,7 +2683,7 @@ def _analyze_video_brief(script):
             "inspirational/documentary/other), tone, target audience, visual style, and whether factual research "
             "is genuinely needed. The topic must describe the central message, not a minor phrase, opening hook, "
             "or one example such as weather or scenery. Prefer a concise 3-8 word topic when possible. "
-            "is genuinely needed. If needed, return up to three short neutral encyclopedia search queries. "
+            "If needed, return up to three short neutral encyclopedia search queries. "
             "Do not research fictional stories or purely personal opinions. Return one JSON object only with keys "
             "language, topic, content_type, tone, audience, visual_style, research_needed, research_queries. "
             "Narration: " + json.dumps(source[:12000], ensure_ascii=False)
@@ -2725,11 +2725,14 @@ def _analyze_video_brief(script):
                 if exc.code in (401, 403, 429):
                     break
             except (TimeoutError, urllib.error.URLError) as exc:
+                # A timeout belongs to this model attempt, not the whole account.
+                # Continue to the next configured free model; the local plan remains
+                # available if every model is unavailable.
                 reason = getattr(exc, "reason", exc)
                 if isinstance(reason, TimeoutError) or "timed out" in str(reason).lower():
-                    print(f"AI_BRAIN stopped_after_timeout model={model}", flush=True)
-                    break
-                print(f"AI_BRAIN fallback=next_model model={model} error={type(exc).__name__}: {str(exc)[:120]}", flush=True)
+                    print(f"AI_BRAIN fallback=next_model model={model} reason=timeout", flush=True)
+                else:
+                    print(f"AI_BRAIN fallback=next_model model={model} error={type(exc).__name__}: {str(exc)[:120]}", flush=True)
             except Exception as exc:
                 print(f"AI_BRAIN fallback=next_model model={model} error={type(exc).__name__}: {str(exc)[:120]}", flush=True)
     if plan["research_needed"]:
