@@ -249,6 +249,24 @@ class SubtitleOcrLanguageFallbackTests(unittest.TestCase):
 
 
 
+class SubtitleOcrBatchPreparationTests(unittest.TestCase):
+    def test_batch_sheet_upscales_each_word_panel_and_preserves_panel_spacing(self):
+        first = Image.new("L", (300, 120), 255)
+        second = Image.new("L", (300, 120), 255)
+        ImageDraw.Draw(first).text((40, 45), "word", fill=0)
+        ImageDraw.Draw(second).text((40, 45), "বাংলা", fill=0)
+
+        sheet, panel_height, panel_step = video_app._build_subtitle_ocr_batch_sheet(
+            [first, second]
+        )
+
+        self.assertEqual(sheet.size, (600, 528))
+        self.assertEqual(panel_height, 240)
+        self.assertEqual(panel_step, 264)
+        self.assertEqual(sheet.getpixel((0, 240)), 255)
+        self.assertEqual(sheet.getpixel((0, 264)), 255)
+
+
 class SubtitleOcrTimeBudgetTests(unittest.TestCase):
     def test_ocr_time_budget_allows_work_before_deadline(self):
         with patch.object(video_app.time, "monotonic", return_value=100.0):
