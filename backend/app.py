@@ -5249,6 +5249,28 @@ def _subtitle_ocr_budget_exceeded(started_at: float, budget_seconds: float = 240
 
 def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path, batch_size: int = 8, job_id: Optional[str] = None):
     """OCR every active caption word with bounded retries and visible progress."""
+    ocr_call_counts = {"batch": 0, "context": 0, "isolated": 0}
+    ocr_timeouts = {"batch": 0, "context": 0, "isolated": 0}
+
+    def _run_timed_ocr(command, *, timeout, stage):
+        call_started = time.monotonic()
+        ocr_call_counts[stage] += 1
+        try:
+            return subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            ocr_timeouts[stage] += 1
+            raise
+        finally:
+            elapsed = time.monotonic() - call_started
+            print(
+                "SUBTITLE_OCR_CALL "
+                f"job_id={job_id or 'unknown'} stage={stage} "
+                f"elapsed_seconds={elapsed:.2f} "
+                f"calls={ocr_call_counts[stage]} "
+                f"timeouts={ocr_timeouts[stage]}",
+                flush=True,
+            )
+
     try:
         languages = subprocess.run(
             ["tesseract", "--list-langs"], capture_output=True, text=True, timeout=10
@@ -5322,9 +5344,9 @@ def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path
             sheet_path = ocr_folder / f"batch-{offset:06d}.png"
             sheet.save(sheet_path, optimize=True)
             try:
-                result = subprocess.run(
+                result = _run_timed_ocr(
                     ["tesseract", str(sheet_path), "stdout", "-l", "ben+eng", "--psm", "6", "tsv"],
-                    capture_output=True, text=True, timeout=45,
+                    timeout=45, stage="batch",
                 )
             except subprocess.TimeoutExpired:
                 return {
@@ -5369,9 +5391,9 @@ def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path
                     context_verified = False
                     for page_segmentation in ("6", "11", "13"):
                         try:
-                            context_result = subprocess.run(
+                            context_result = _run_timed_ocr(
                                 ["tesseract", str(context_path), "stdout", "-l", "ben+eng", "--psm", page_segmentation, "tsv"],
-                                capture_output=True, text=True, timeout=10,
+                                timeout=10, stage="context",
                             )
                         except subprocess.TimeoutExpired:
                             # One slow page-segmentation mode must not abort OCR for
@@ -5405,9 +5427,9 @@ def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path
                     for ocr_language in _tesseract_language_candidates(expected_tokens):
                         for page_segmentation in ("7", "8", "10", "11", "13"):
                             try:
-                                isolated_result = subprocess.run(
+                                isolated_result = _run_timed_ocr(
                                     ["tesseract", str(isolated_path), "stdout", "-l", ocr_language, "--psm", page_segmentation],
-                                    capture_output=True, text=True, timeout=8,
+                                    timeout=8, stage="isolated",
                                 )
                             except subprocess.TimeoutExpired:
                                 # Skip this OCR mode and keep the remaining modes
