@@ -6075,7 +6075,7 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
             "voice": str(record["manifest"].get("voice") or ""),
             "provider": str(record["manifest"].get("provider") or "provider_not_recorded"),
             "expected_words": record["manifest"].get("expected_words"),
-            "expected_preview": expected_text[:240],
+            "expected_characters": len(expected_text),
             "similarity": comparison.get("similarity"),
             "character_similarity": comparison.get("character_similarity"),
             "missing_tokens": comparison.get("missing_tokens"),
@@ -6085,7 +6085,7 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
             "characters": len(record["text"]),
             "words": len(re.findall(r"\S+", record["text"])),
             "duration": round(record["duration"], 2),
-            "transcript_preview": record["text"][:240],
+
         })
         similarity = comparison.get("similarity")
         similarity_label = (
