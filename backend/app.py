@@ -2497,33 +2497,57 @@ def transcribe_uploaded_audio(audio_path: Path, folder: Path, progress_callback=
             },
             method="POST"
         )
-        try:
-            with urllib.request.urlopen(request, timeout=55) as response:
-                data = json.loads(response.read(2_000_000).decode("utf-8"))
-            parsed = _parse_cloudflare_transcription_response(data, return_details=True, offset_seconds=index * 120.0)
-            transcripts.append(parsed["text"])
-            all_word_timestamps.extend(parsed["word_timestamps"])
-            info = parsed.get("transcription_info")
-            if isinstance(info, dict) and any(value is not None for value in info.values()):
-                transcription_info.append(info)
-        except urllib.error.HTTPError as exc:
-            status = int(getattr(exc, "code", 0) or 0)
+        parsed = None
+        for attempt in range(2):
             try:
-                response_body = exc.read(4096).decode("utf-8", errors="replace")
-            except Exception:
-                response_body = ""
-            detail = _cloudflare_whisper_http_error_detail(status, response_body)
-            raise RuntimeError(
-                f"অডিওর {index + 1} নম্বর অংশ যাচাই হয়নি: {detail}"
-            ) from exc
-        except (TimeoutError, urllib.error.URLError) as exc:
-            raise RuntimeError(
-                f"অডিওর {index + 1} নম্বর অংশ যাচাই হয়নি: Whisper সংযোগের সময়সীমা শেষ বা সংযোগ বিচ্ছিন্ন হয়েছে।"
-            ) from exc
-        except Exception as exc:
-            raise RuntimeError(
-                f"অডিওর {index + 1} নম্বর অংশের কথা বোঝা যায়নি: {type(exc).__name__}"
-            ) from exc
+                with urllib.request.urlopen(request, timeout=55) as response:
+                    data = json.loads(response.read(2_000_000).decode("utf-8"))
+                parsed = _parse_cloudflare_transcription_response(
+                    data, return_details=True, offset_seconds=index * 120.0
+                )
+                break
+            except urllib.error.HTTPError as exc:
+                status = int(getattr(exc, "code", 0) or 0)
+                try:
+                    response_body = exc.read(4096).decode("utf-8", errors="replace")
+                except Exception:
+                    response_body = ""
+                # Retry only transient upstream server failures. Authentication,
+                # rate-limit and daily-allocation responses are account/provider
+                # conditions and must not consume another request.
+                if status >= 500 and attempt == 0:
+                    print(
+                        f"WHISPER_REQUEST_RETRY chunk={index + 1} reason=http_{status}",
+                        flush=True,
+                    )
+                    time.sleep(1.0)
+                    continue
+                detail = _cloudflare_whisper_http_error_detail(status, response_body)
+                raise RuntimeError(
+                    f"অডিওর {index + 1} নম্বর অংশ যাচাই হয়নি: {detail}"
+                ) from exc
+            except (TimeoutError, urllib.error.URLError) as exc:
+                if attempt == 0:
+                    print(
+                        f"WHISPER_REQUEST_RETRY chunk={index + 1} reason=transient_network",
+                        flush=True,
+                    )
+                    time.sleep(1.0)
+                    continue
+                raise RuntimeError(
+                    f"অডিওর {index + 1} নম্বর অংশ যাচাই হয়নি: Whisper সংযোগের সময়সীমা শেষ বা সংযোগ বিচ্ছিন্ন হয়েছে।"
+                ) from exc
+            except Exception as exc:
+                raise RuntimeError(
+                    f"অডিওর {index + 1} নম্বর অংশের কথা বোঝা যায়নি: {type(exc).__name__}"
+                ) from exc
+        if parsed is None:
+            raise RuntimeError(f"অডিওর {index + 1} নম্বর অংশের প্রতিলিপি পাওয়া যায়নি।")
+        transcripts.append(parsed["text"])
+        all_word_timestamps.extend(parsed["word_timestamps"])
+        info = parsed.get("transcription_info")
+        if isinstance(info, dict) and any(value is not None for value in info.values()):
+            transcription_info.append(info)
     transcript = " ".join(transcripts).strip()
     if len(transcript) > MAX_SCRIPT_CHARS:
         raise RuntimeError(f"অডিওর লেখা {MAX_SCRIPT_CHARS} অক্ষরের সীমা অতিক্রম করেছে।")
