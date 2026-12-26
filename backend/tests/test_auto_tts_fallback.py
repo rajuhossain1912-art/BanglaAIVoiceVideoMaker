@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -105,6 +106,50 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
             self.assertTrue(output.exists())
             self.assertEqual(selected[0][0:2], ("সংবাদ প্রতিবেদন", "bn-BD-PradeepNeural"))
             self.assertEqual(selected[0][2], {"rate": "-3%", "pitch": "-1Hz", "boundary": "WordBoundary"})
+
+    def test_edge_word_boundaries_are_persisted_on_combined_timeline(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            folder = Path(temp_dir)
+
+            class FakeCommunicate:
+                def __init__(self, text, voice, **kwargs):
+                    self.text = text
+
+                async def stream(self):
+                    yield {"type": "audio", "data": b"edge-generated-mp3" * 20}
+                    yield {
+                        "type": "WordBoundary", "text": "বাংলা",
+                        "offset": 0, "duration": 10_000_000,
+                    }
+                    yield {
+                        "type": "WordBoundary", "text": "পরীক্ষা",
+                        "offset": 10_000_000, "duration": 20_000_000,
+                    }
+
+            def fake_run(command, timeout=240):
+                if command[0] == "ffmpeg":
+                    Path(command[-1]).write_bytes(b"normalized-edge-wav" * 20)
+                else:
+                    raise AssertionError("Unexpected media command")
+                return b""
+
+            with (
+                patch.dict("sys.modules", {"edge_tts": SimpleNamespace(Communicate=FakeCommunicate)}),
+                patch.object(video_app, "run", side_effect=fake_run),
+            ):
+                output = video_app.synthesize_mixed_speech(
+                    "বাংলা পরীক্ষা", folder, voice_mode="single_male"
+                )
+
+            self.assertTrue(output.exists())
+            payload = json.loads((folder / "edge-word-boundaries.json").read_text(encoding="utf-8"))
+            self.assertEqual(payload["status"], "available")
+            self.assertEqual([item["word"] for item in payload["word_timestamps"]], ["বাংলা", "পরীক্ষা"])
+            self.assertEqual(payload["word_timestamps"][0]["start"], 0.0)
+            self.assertEqual(payload["word_timestamps"][0]["end"], 1.0)
+            self.assertEqual(payload["word_timestamps"][1]["start"], 1.0)
+            self.assertEqual(payload["word_timestamps"][1]["end"], 3.0)
+            self.assertEqual(payload["word_timestamps"][0]["segment_index"], 0)
 
     def test_edge_failure_uses_google_fallback(self):
         with tempfile.TemporaryDirectory() as temp_dir:

@@ -313,6 +313,7 @@ def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 7
     # Exact ordered request metadata is diagnostic only; independent ASR must
     # still confirm the resulting audio before publication can be allowed.
     speech_manifest = []
+    boundary_segments = []
     for chunk in chunks:
         language, text = chunk[:2]
         speech_manifest.append({
@@ -357,7 +358,12 @@ def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 7
                             pitch=style.get("pitch", "+0Hz"),
                             boundary="WordBoundary",
                         )
-                        stream_stats = {"audio_bytes": 0, "word_boundaries": 0, "last_word_end_ms": 0}
+                        stream_stats = {
+                            "audio_bytes": 0,
+                            "word_boundaries": 0,
+                            "last_word_end_ms": 0,
+                            "word_boundary_events": [],
+                        }
                         stream_method = getattr(communicate, "stream", None)
                         if use_stream and callable(stream_method):
                             async def collect_stream():
@@ -367,6 +373,25 @@ def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 7
                                         audio_data.extend(message.get("data") or b"")
                                     elif message.get("type") == "WordBoundary":
                                         stream_stats["word_boundaries"] += 1
+                                        try:
+                                            boundary_start = float(message.get("offset", 0)) / 10_000_000
+                                            boundary_duration = float(message.get("duration", 0)) / 10_000_000
+                                            boundary_end = boundary_start + boundary_duration
+                                            boundary_text = str(message.get("text") or "").strip()
+                                            if (
+                                                boundary_text
+                                                and math.isfinite(boundary_start)
+                                                and math.isfinite(boundary_end)
+                                                and boundary_start >= 0
+                                                and boundary_end > boundary_start
+                                            ):
+                                                stream_stats["word_boundary_events"].append({
+                                                    "word": boundary_text,
+                                                    "start": boundary_start,
+                                                    "end": boundary_end,
+                                                })
+                                        except (TypeError, ValueError, OverflowError):
+                                            pass
                                         stream_stats["last_word_end_ms"] = int(
                                             (message.get("offset", 0) + message.get("duration", 0)) / 10_000
                                         )
@@ -414,6 +439,13 @@ def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 7
                         + f"attempt={attempt + 1} transport={'stream' if attempt < 2 else 'save'}",
                         flush=True,
                     )
+                    boundary_segments.append({
+                        "segment_index": index,
+                        "text": text,
+                        "voice": voice,
+                        "duration": segment_duration,
+                        "word_boundaries": list(stream_stats.get("word_boundary_events") or []),
+                    })
                     audio_parts.append(wav_part)
                     selected_voices.append(voice)
                     selected_styles.append(style.get("style", "natural"))
@@ -443,6 +475,32 @@ def _synthesize_edge_tts_chunks(chunks, folder: Path, timeout_seconds: float = 7
                 f"Edge TTS could not synthesize {language} chunk {index + 1}"
             ) from last_error
 
+    # Preserve provider-supplied word boundaries with offsets in the final
+    # concatenated narration timeline. This is diagnostic metadata only; it is
+    # not trusted for captions until independently aligned and audio-QC verified.
+    boundary_cursor = 0.0
+    combined_word_boundaries = []
+    for segment in boundary_segments:
+        segment_offset = boundary_cursor
+        for boundary in segment.get("word_boundaries", []):
+            combined_word_boundaries.append({
+                "word": boundary["word"],
+                "start": round(segment_offset + float(boundary["start"]), 6),
+                "end": round(segment_offset + float(boundary["end"]), 6),
+                "segment_index": segment["segment_index"],
+            })
+        boundary_cursor += max(0.0, float(segment.get("duration") or 0.0))
+    boundary_payload = {
+        "provider": "Edge Neural TTS",
+        "timebase": "combined_audio_seconds",
+        "segments": boundary_segments,
+        "word_timestamps": combined_word_boundaries,
+        "status": "available" if combined_word_boundaries else "unavailable",
+    }
+    (folder / "edge-word-boundaries.json").write_text(
+        json.dumps(boundary_payload, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
     print(
         "VOICE_PROVIDER selected=Edge Neural TTS"
         + " voices=" + ",".join(dict.fromkeys(selected_voices))
