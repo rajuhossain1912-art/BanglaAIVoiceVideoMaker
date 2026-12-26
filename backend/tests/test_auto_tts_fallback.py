@@ -497,3 +497,25 @@ class AutomaticVoiceFallbackTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CloudflareModelFallbackTests(unittest.TestCase):
+    def test_model_timeout_does_not_stop_free_model_fallback(self):
+        import urllib.error
+
+        self.assertFalse(video_app._cloudflare_should_stop_fallback(TimeoutError("model timed out")))
+        self.assertFalse(
+            video_app._cloudflare_should_stop_fallback(
+                urllib.error.URLError(TimeoutError("timed out"))
+            )
+        )
+
+    def test_account_authorization_and_quota_errors_stop_fallback(self):
+        import urllib.error
+
+        self.assertTrue(video_app._cloudflare_should_stop_fallback(
+            urllib.error.HTTPError("https://example.invalid", 401, "unauthorized", {}, None)
+        ))
+        self.assertTrue(video_app._cloudflare_should_stop_fallback(
+            urllib.error.HTTPError("https://example.invalid", 429, "rate limited", {}, None)
+        ))
