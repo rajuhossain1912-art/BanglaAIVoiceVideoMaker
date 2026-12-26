@@ -1,3 +1,14 @@
+import io
+import json
+import tempfile
+import unittest
+import urllib.error
+from pathlib import Path
+from unittest.mock import patch
+
+from backend import app as video_app
+
+
 class WhisperTransientRetryTests(unittest.TestCase):
     def _prepare_audio(self, folder):
         audio = folder / "voice.wav"
@@ -74,3 +85,7 @@ class WhisperTransientRetryTests(unittest.TestCase):
                     video_app.transcribe_uploaded_audio(audio, folder)
 
             self.assertEqual(calls["count"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
