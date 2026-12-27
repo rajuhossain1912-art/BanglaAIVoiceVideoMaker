@@ -3549,7 +3549,10 @@ def make_background(script: str, folder: Path, model_visual_prompt: Optional[str
         elif theme_name == "motivation":
             # Use several distinct human-action illustrations so fallback scenes do
             # not become the same sun-and-mountain card throughout a narration.
-            variant = max(0, int(variation_seed)) % 3
+            # Five compositions reduce visual repetition when free image and
+            # vision-review quotas are unavailable. Palette shifts alone are
+            # not sufficient evidence of a distinct scene.
+            variant = max(0, int(variation_seed)) % 5
             if variant == 0:
                 # A person climbing real-looking steps toward a clear destination.
                 draw.ellipse((238, 82, 322, 166), fill=(255, 211, 112))
@@ -3591,6 +3594,27 @@ def make_background(script: str, folder: Path, model_visual_prompt: Optional[str
                 draw.line((188, 292, 226, 325), fill=(29, 35, 39), width=11)
                 draw.line((190, 365, 155, 420), fill=(29, 35, 39), width=12)
                 draw.line((190, 365, 230, 410), fill=(29, 35, 39), width=12)
+            elif variant == 3:
+                # A person recovering from a stumble and standing up again.
+                draw.polygon([(0, 455), (105, 390), (210, 430), (360, 365), (360, 640), (0, 640)], fill=(48, 112, 91))
+                draw.ellipse((92, 255, 164, 327), fill=(30, 36, 43))
+                draw.polygon([(112, 320), (174, 338), (230, 420), (160, 454), (82, 390)], fill=(42, 91, 125))
+                draw.line((128, 365, 65, 430), fill=(30, 36, 43), width=18)
+                draw.line((165, 380, 240, 365), fill=(30, 36, 43), width=16)
+                draw.line((166, 430, 118, 520), fill=(30, 36, 43), width=16)
+                draw.line((190, 420, 260, 490), fill=(30, 36, 43), width=16)
+                draw.ellipse((250, 500, 292, 542), fill=(218, 176, 120))
+            else:
+                # A person planning the next step with a notebook and a clear route.
+                draw.rectangle((38, 175, 322, 500), fill=(229, 225, 205), outline=(250, 250, 245), width=7)
+                draw.rectangle((62, 205, 298, 465), fill=(248, 244, 226))
+                for row in range(4):
+                    y = 245 + row * 48
+                    draw.line((92, y, 248, y), fill=(93, 117, 126), width=5)
+                    draw.ellipse((72, y - 8, 88, y + 8), fill=(45, 118, 91))
+                draw.ellipse((248, 82, 322, 156), fill=(255, 211, 112))
+                draw.ellipse((118, 500, 168, 550), fill=(29, 35, 39))
+                draw.polygon([(108, 548), (178, 548), (205, 640), (78, 640)], fill=(38, 91, 125))
         elif theme_name == "rail":
             # Simple train body, windows, wheels and tracks; no text or map-like graphics.
             draw.rectangle((42, 260, 318, 405), fill=(214, 222, 230), outline=(255, 255, 255), width=6)
