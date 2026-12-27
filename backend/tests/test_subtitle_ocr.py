@@ -41,6 +41,12 @@ class SubtitleOcrLanguageFallbackTests(unittest.TestCase):
             ("ben+eng",),
         )
 
+    def test_contextual_ocr_uses_one_bounded_segmentation_mode(self):
+        self.assertEqual(video_app._tesseract_context_segmentation_modes(), ("6",))
+
+    def test_isolated_ocr_uses_two_bounded_segmentation_modes(self):
+        self.assertEqual(video_app._tesseract_isolated_segmentation_modes(), ("7", "13"))
+
     def test_punctuation_normalized_ascii_token_still_uses_english(self):
         tokens = video_app._normalize_transcript_tokens("Hello,")
         self.assertEqual(
