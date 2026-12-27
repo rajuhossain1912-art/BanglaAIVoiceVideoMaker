@@ -172,8 +172,7 @@ class AudioPreflightTests(unittest.TestCase):
                     "extra_tokens": ["ভুল"],
                     "retry_status": "selected",
                     "retry_similarity": 0.9,
-                    "expected_preview": "এটাই TTS-এ পাঠানো মূল বাক্য",
-                    "transcript_preview": "সংশোধিত প্রতিলিপি",
+                    "expected_characters": len("এটাই TTS-এ পাঠানো মূল বাক্য"),
                 },
                 {
                     "index": 2,
@@ -188,8 +187,10 @@ class AudioPreflightTests(unittest.TestCase):
         })
 
         self.assertIn("অনুপস্থিত 2টি ও অতিরিক্ত 1টি", reason)
-        self.assertIn("TTS-এ পাঠানো মূল বাক্য: এটাই TTS-এ পাঠানো মূল বাক্য", reason)
-        self.assertIn("Whisper শুনেছে: সংশোধিত প্রতিলিপি", reason)
+        self.assertIn("মূল বাক্য", reason)
+        self.assertIn("অক্ষর", reason)
+        self.assertNotIn("এটাই TTS-এ পাঠানো মূল বাক্য", reason)
+        self.assertNotIn("সংশোধিত প্রতিলিপি", reason)
         self.assertIn("উন্নত পুনঃপরীক্ষার ফল নেওয়া হয়েছে", reason)
         self.assertIn("পুনঃপরীক্ষার মিল 90.0 শতাংশ", reason)
         self.assertIn("পুনঃপরীক্ষায় ভালো ফল না পাওয়ায় প্রথম ফল রাখা হয়েছে", reason)
@@ -452,7 +453,7 @@ class AudioPreflightTests(unittest.TestCase):
         self.assertIn("3টি গোষ্ঠীর অক্ষর-ক্রম হুবহু মিলেছে", report)
         self.assertIn("সঠিক উচ্চারণ বা প্রকাশের অনুমতি নয়", report)
 
-    def test_audio_report_includes_sentence_level_transcripts(self):
+    def test_audio_report_uses_sentence_counts_without_exposing_segment_text(self):
         report = video_app._audio_token_diagnostics_report({
             "matched_tokens": 4,
             "missing_tokens": 6,
@@ -466,27 +467,26 @@ class AudioPreflightTests(unittest.TestCase):
                         "words": 5,
                         "characters": 28,
                         "expected_words": 6,
-                        "expected_preview": "মূল প্রথম বাক্য",
+                        "expected_characters": len("মূল প্রথম বাক্য"),
                         "similarity": 0.83,
                         "missing_tokens": 1,
                         "extra_tokens": 0,
-                        "transcript_preview": "প্রথম বাক্য ঠিকমতো শোনা গেছে",
                     },
                     {
                         "index": 2,
                         "words": 1,
                         "characters": 6,
-                        "transcript_preview": "দ্বিতীয়",
                     },
                 ],
             },
         })
         self.assertIn("বাক্যভিত্তিক অডিও পরীক্ষা", report)
         self.assertIn("Whisper 5টি শব্দ শনাক্ত করেছে", report)
-        self.assertIn("প্রথম বাক্য ঠিকমতো শোনা গেছে", report)
+        self.assertNotIn("প্রথম বাক্য ঠিকমতো শোনা গেছে", report)
         self.assertIn("মূল 6টি শব্দের বিপরীতে", report)
         self.assertIn("ক্রম-সাদৃশ্য 83.0 শতাংশ", report)
-        self.assertIn("পাঠানো লেখা: মূল প্রথম বাক্য", report)
+        self.assertIn("মূল লেখার দৈর্ঘ্য", report)
+        self.assertNotIn("মূল প্রথম বাক্য", report)
         self.assertIn("অংশ 2: Whisper 1টি শব্দ শনাক্ত করেছে", report)
 
     def test_segment_transcription_uses_each_manifest_language_hint(self):
