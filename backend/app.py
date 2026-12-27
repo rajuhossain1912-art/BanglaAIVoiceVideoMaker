@@ -5770,10 +5770,13 @@ def _audio_token_diagnostics_report(audio_verification):
                             if isinstance(item.get("missing_tokens"), int) and isinstance(item.get("extra_tokens"), int) else ""
                         )
                         + (
-                            "; পাঠানো লেখা: " + str(item.get("expected_preview") or "")[:180]
-                            if item.get("expected_preview") else ""
+                            f", মূল লেখার দৈর্ঘ্য {int(item.get('expected_characters'))} অক্ষর"
+                            if isinstance(item.get("expected_characters"), int) else ""
                         )
-                        + "; Whisper শুনেছে: " + str(item.get("transcript_preview") or "")[:180]
+                        + (
+                            f", শনাক্ত লেখার দৈর্ঘ্য {int(item.get('characters'))} অক্ষর"
+                            if isinstance(item.get("characters"), int) else ""
+                        )
                     )
                     for item in parts if isinstance(item, dict)
                 ) + "। "
