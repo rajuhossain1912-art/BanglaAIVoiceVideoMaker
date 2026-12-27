@@ -9057,6 +9057,18 @@ GitHub commit history অনুযায়ী প্রকল্পের প্�
   - Step 96. Post Checkout source: success
   - Step 97. Complete job: success
 
+
+### Source update — 2026-12-27T08:34:46.347Z
+- Branch: `main`
+- Push range: `c2b851584c0d8d9edd6c43523a9b4d8658c652f1` → `8f6e3e7abe5bc9cc7eb5e94cd73ecd68e88f1048`
+- Pushed by: rajuhossain1912-art
+- Commit: [8f6e3e7abe5b](https://github.com/rajuhossain1912-art/BanglaAIVoiceVideoMaker/commit/8f6e3e7abe5bc9cc7eb5e94cd73ecd68e88f1048) — Strengthen Whisper retry coverage and keep narration diagnostics private (#173)
+- Changed files:
+  - `backend/app.py`
+  - `backend/tests/test_audio_preflight.py`
+  - `backend/tests/test_whisper_transient_retry.py`
+- Result: **push recorded**; this is not a test or deployment success claim.
+
 <!-- AUTO_LOG_END -->
 
 
