@@ -138,14 +138,14 @@ class SceneImageSimilarityTests(unittest.TestCase):
             outputs = []
             with patch.object(video_app, "find_generated_image", return_value=(None, "")), \
                  patch.object(video_app, "ALLOW_LICENSED_IMAGE_FALLBACK", False):
-                for index in range(3):
+                for index in range(5):
                     folder = root / str(index)
                     folder.mkdir()
                     outputs.append(video_app.make_background(
                         "জীবনে সফল হতে হলে সামনে এগিয়ে যেতে হবে",
                         folder, variation_seed=index, scene_index=index
                     ))
-            self.assertEqual(len({path.read_bytes() for path in outputs}), 3)
+            self.assertEqual(len({path.read_bytes() for path in outputs}), 5)
 
     def test_detects_identical_scene_images(self):
         with tempfile.TemporaryDirectory() as temp_dir:
