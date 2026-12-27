@@ -5770,10 +5770,13 @@ def _audio_token_diagnostics_report(audio_verification):
                             if isinstance(item.get("missing_tokens"), int) and isinstance(item.get("extra_tokens"), int) else ""
                         )
                         + (
-                            "; পাঠানো লেখা: " + str(item.get("expected_preview") or "")[:180]
-                            if item.get("expected_preview") else ""
+                            f", মূল লেখার দৈর্ঘ্য {int(item.get('expected_characters'))} অক্ষর"
+                            if isinstance(item.get("expected_characters"), int) else ""
                         )
-                        + "; Whisper শুনেছে: " + str(item.get("transcript_preview") or "")[:180]
+                        + (
+                            f", শনাক্ত লেখার দৈর্ঘ্য {int(item.get('characters'))} অক্ষর"
+                            if isinstance(item.get("characters"), int) else ""
+                        )
                     )
                     for item in parts if isinstance(item, dict)
                 ) + "। "
@@ -5889,14 +5892,10 @@ def _audio_preflight_failure_reason(audio_verification):
                     detail += ", সেবা " + provider
                 if voice:
                     detail += ", কণ্ঠ " + voice
-                expected_preview = re.sub(
-                    r"\s+", " ", str(item.get("expected_preview") or "")
-                ).strip()
-                if expected_preview:
-                    detail += "; TTS-এ পাঠানো মূল বাক্য: " + expected_preview[:180]
-                preview = re.sub(r"\s+", " ", str(item.get("transcript_preview") or "")).strip()
-                if preview:
-                    detail += "; Whisper শুনেছে: " + preview[:180]
+                expected_characters = item.get("expected_characters")
+                if isinstance(expected_characters, int) and not isinstance(expected_characters, bool):
+                    detail += f", মূল বাক্য {expected_characters} অক্ষর"
+
                 segment_items.append(detail)
             if segment_items:
                 diagnostics.append("বাক্যভিত্তিক অডিও পরীক্ষা: " + "। ".join(segment_items) + "।")
@@ -6075,7 +6074,7 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
             "voice": str(record["manifest"].get("voice") or ""),
             "provider": str(record["manifest"].get("provider") or "provider_not_recorded"),
             "expected_words": record["manifest"].get("expected_words"),
-            "expected_preview": expected_text[:240],
+            "expected_characters": len(expected_text),
             "similarity": comparison.get("similarity"),
             "character_similarity": comparison.get("character_similarity"),
             "missing_tokens": comparison.get("missing_tokens"),
@@ -6085,7 +6084,7 @@ def _transcribe_narration_segments(folder: Path, language_hint=None, max_segment
             "characters": len(record["text"]),
             "words": len(re.findall(r"\S+", record["text"])),
             "duration": round(record["duration"], 2),
-            "transcript_preview": record["text"][:240],
+
         })
         similarity = comparison.get("similarity")
         similarity_label = (
