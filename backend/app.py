@@ -3581,7 +3581,7 @@ def make_background(script: str, folder: Path, model_visual_prompt: Optional[str
                 draw.line((145, 360, 215, 360), fill=(80, 95, 105), width=3)
                 draw.rectangle((258, 280, 290, 365), fill=(24, 30, 42), outline=(235, 240, 245), width=4)
                 draw.rectangle((265, 290, 283, 345), fill=(110, 184, 207))
-            else:
+            elif variant == 2:
                 # A person walking forward on a road toward the morning light.
                 draw.ellipse((238, 82, 322, 166), fill=(255, 211, 112))
                 draw.polygon([(0, 350), (120, 290), (240, 350), (360, 290), (360, 640), (0, 640)], fill=(42, 112, 91))
