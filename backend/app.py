@@ -5282,6 +5282,16 @@ def _tesseract_language_candidates(expected_tokens):
     return ("ben+eng",)
 
 
+def _tesseract_context_segmentation_modes():
+    """Use one bounded contextual pass; active-word overlap remains mandatory."""
+    return ("6",)
+
+
+def _tesseract_isolated_segmentation_modes():
+    """Use two complementary strict isolated-word passes instead of five slow retries."""
+    return ("7", "10", "13")
+
+
 def _tesseract_crop_matches_expected_tokens(ocr_text: str, expected_tokens):
     """Verify a single isolated highlighted-word crop, including split Bengali glyph groups."""
     expected = [str(token) for token in expected_tokens if str(token)]
@@ -5454,7 +5464,7 @@ def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path
                     context_path = ocr_folder / f"context-{global_index:06d}.png"
                     context_panel.save(context_path, optimize=True)
                     context_verified = False
-                    for page_segmentation in ("6", "11", "13"):
+                    for page_segmentation in _tesseract_context_segmentation_modes():
                         try:
                             context_result = _run_timed_ocr(
                                 ["tesseract", str(context_path), "stdout", "-l", "ben+eng", "--psm", page_segmentation, "tsv"],
@@ -5490,7 +5500,7 @@ def _verify_subtitle_frames_with_ocr(frame_list: Path, script: str, folder: Path
                     isolated_crop.save(isolated_path, optimize=True)
                     isolated_verified = False
                     for ocr_language in _tesseract_language_candidates(expected_tokens):
-                        for page_segmentation in ("7", "8", "10", "11", "13"):
+                        for page_segmentation in _tesseract_isolated_segmentation_modes():
                             try:
                                 isolated_result = _run_timed_ocr(
                                     ["tesseract", str(isolated_path), "stdout", "-l", ocr_language, "--psm", page_segmentation],
