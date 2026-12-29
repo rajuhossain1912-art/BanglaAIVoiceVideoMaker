@@ -5289,7 +5289,7 @@ def _tesseract_context_segmentation_modes():
 
 def _tesseract_isolated_segmentation_modes():
     """Use two complementary strict isolated-word passes instead of five slow retries."""
-    return ("7", "13")
+    return ("7", "10", "13")
 
 
 def _tesseract_crop_matches_expected_tokens(ocr_text: str, expected_tokens):
